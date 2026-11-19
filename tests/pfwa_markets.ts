@@ -11,7 +11,9 @@ const ONE = 1_000_000; // one share in raw units
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("pfwa_markets", () => {
-  const provider = anchor.AnchorProvider.env();
+  // Confirm every transaction at "confirmed", the level the checks below read at.
+  const env = anchor.AnchorProvider.env();
+  const provider = new anchor.AnchorProvider(env.connection, env.wallet, { commitment: "confirmed", preflightCommitment: "confirmed" });
   anchor.setProvider(provider);
   const program = anchor.workspace.PfwaMarkets as Program<PfwaMarkets>;
   const conn = provider.connection;

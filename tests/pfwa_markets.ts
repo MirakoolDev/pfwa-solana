@@ -138,7 +138,9 @@ describe("pfwa_markets", () => {
   });
 
   it("blocks trading in the grace period after expiration", async () => {
-    while (Math.floor(Date.now() / 1000) < expiration + 1) await sleep(500);
+    // Wait on the chain's clock, not this machine's.
+    const chainTime = async () => (await conn.getBlockTime(await conn.getSlot("confirmed"))) ?? 0;
+    while ((await chainTime()) < expiration + 1) await sleep(500);
     try {
       await program.methods.buy(0, new BN(ONE), new BN(LAMPORTS_PER_SOL)).accountsPartial(buyAccounts(yes, alice.publicKey)).signers([alice]).rpc();
       expect.fail("should fail");

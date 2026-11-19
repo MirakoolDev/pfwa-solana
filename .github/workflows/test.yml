@@ -1,0 +1,58 @@
+name: build-and-test
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  SOLANA_VERSION: v2.1.21
+  ANCHOR_VERSION: v0.31.1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Curve maths tests
+        run: cargo test -p pfwa_markets --lib
+
+      - name: Cache Solana and Anchor
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/solana
+            ~/.cargo/bin/anchor
+            ~/.cache/solana
+          key: tools-${{ env.SOLANA_VERSION }}-${{ env.ANCHOR_VERSION }}
+
+      - name: Install Solana
+        run: |
+          if [ ! -x ~/.local/share/solana/install/active_release/bin/solana ]; then
+            sh -c "$(curl -sSfL https://release.anza.xyz/${SOLANA_VERSION}/install)"
+          fi
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+
+      - name: Install Anchor
+        run: |
+          if [ ! -x ~/.cargo/bin/anchor ]; then
+            cargo install --git https://github.com/solana-foundation/anchor --tag ${ANCHOR_VERSION} anchor-cli --locked
+          fi
+          anchor --version
+
+      - name: Wallet and program id
+        run: |
+          solana --version
+          solana-keygen new --no-bip39-passphrase --silent -o ~/.config/solana/id.json
+          anchor keys sync
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm install
+
+      - name: Build and test on a local validator
+        run: anchor test

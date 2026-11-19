@@ -3,6 +3,7 @@ name = "pfwa_markets"
 version = "0.1.0"
 description = "PFWA bonding curve prediction markets on Solana"
 edition = "2021"
+rust-version = "1.79"
 
 [lib]
 crate-type = ["cdylib", "lib"]

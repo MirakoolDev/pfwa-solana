@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 env:
-  SOLANA_VERSION: v2.1.21
+  SOLANA_VERSION: v3.1.14
   ANCHOR_VERSION: v0.31.1
 
 jobs:
@@ -45,6 +45,7 @@ jobs:
       - name: Wallet and program id
         run: |
           solana --version
+          cargo build-sbf --version
           solana-keygen new --no-bip39-passphrase --silent -o ~/.config/solana/id.json
           anchor keys sync
 
@@ -53,11 +54,6 @@ jobs:
           node-version: 20
 
       - run: npm install
-
-      - name: Lock dependencies for Solana's Rust (1.79)
-        run: |
-          cargo generate-lockfile
-          grep -A1 'name = "zeroize_derive"' Cargo.lock
 
       - name: Build and test on a local validator
         run: anchor test

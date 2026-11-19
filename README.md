@@ -31,7 +31,7 @@ Base price, slope, fees, creation fee, grace period and the daily market cap are
 
 ## Build and test
 
-CI (`.github/workflows/test.yml`) installs Solana 2.1 and Anchor 0.31.1. It runs the curve maths tests (`cargo test`) and then `anchor test`, which builds the program and runs `tests/pfwa_markets.ts` on a local validator. Locally on Linux/WSL:
+CI (`.github/workflows/test.yml`) installs Solana 3.1 and Anchor 0.31.1. It runs the curve maths tests (`cargo test`) and then `anchor test`, which builds the program and runs `tests/pfwa_markets.ts` on a local validator. Locally on Linux/WSL:
 
 ```
 anchor keys sync && anchor test

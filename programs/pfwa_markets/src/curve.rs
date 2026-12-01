@@ -140,23 +140,68 @@ pub fn cost_with_fees(kind: u8, p0: u64, s0: u64, supply: u64, t: u64, protocol_
     raw.checked_add(fee(raw, protocol_bps))?.checked_add(fee(raw, creator_bps))
 }
 
-/// The most raw shares `lamports` buys at `supply`, fees included. Binary search: cost only grows with shares.
+/// The most raw shares `lamports` buys at `supply`, fees included.
+///
+/// Onchain compute is tight, so this first finds the largest curve cost the budget covers after fees, then gets
+/// close to the answer with a few Newton steps along the curve, and finishes with a short binary search in a range
+/// it has checked. If that range doesn't hold the answer, it falls back to a binary search over everything.
 pub fn shares_for_lamports(kind: u8, p0: u64, s0: u64, supply: u64, lamports: u64, protocol_bps: u16, creator_bps: u16) -> Option<u64> {
-    if p0 == 0 {
+    if p0 == 0 || s0 == 0 {
         return None;
     }
-    // The price is never below p0, so (lamports + 2)·10⁶ / p0 + 1 raw shares always cost more than lamports, even
-    // after rounding.
-    let cap = ((lamports as u128 + 2) * SHARE_SCALE / p0 as u128 + 1).min((u64::MAX - supply) as u128) as u64;
-    let (mut lo, mut hi) = (0u64, cap);
+    // The largest curve cost whose fees still fit. Fees only grow with the cost, and are rounded down, so the
+    // estimate below always fits and at most a couple more lamports do.
+    let total = |raw: u64| -> Option<u64> { raw.checked_add(fee(raw, protocol_bps))?.checked_add(fee(raw, creator_bps)) };
+    let mut budget = (lamports as u128 * BPS / (BPS + protocol_bps as u128 + creator_bps as u128)) as u64;
+    while budget < lamports && total(budget + 1).map_or(false, |t| t <= lamports) {
+        budget += 1;
+    }
+    let base = reserve_at(kind, p0, s0, supply)?;
+    let target = base.checked_add(budget)?;
+    let fits = |x: u64| reserve_at(kind, p0, s0, x).map_or(false, |r| r <= target);
+
+    // The price is never below p0, so this many more raw shares always cost more than the budget.
+    let max_x = ((budget as u128 + 2) * SHARE_SCALE / p0 as u128 + 1).min((u64::MAX - supply) as u128) as u64 + supply;
+
+    // Start above the answer (the price from here on is at least today's) and step down along the tangent. The
+    // curve bends upward, so the steps never pass the answer.
+    let sp = spot_price(kind, p0, s0, supply).max(1) as u128;
+    let mut x = ((budget as u128 + 2) * SHARE_SCALE / sp + 1).min((max_x - supply) as u128) as u64 + supply;
+    for _ in 0..12 {
+        let r = match reserve_at(kind, p0, s0, x) {
+            Some(r) => r,
+            None => break,
+        };
+        if r <= target {
+            break;
+        }
+        // The price rounded up, so a step never overshoots the answer.
+        let step = ((r - target) as u128 * SHARE_SCALE / (spot_price(kind, p0, s0, x) as u128 + 1)) as u64;
+        if step == 0 {
+            break;
+        }
+        x = x.saturating_sub(step).max(supply);
+    }
+
+    // Raw shares worth about 16 lamports at the lowest price: the room left for rounding.
+    let margin = (16 * SHARE_SCALE / p0 as u128 + 1).min(u64::MAX as u128) as u64;
+    let mut lo = x.saturating_sub(margin).max(supply);
+    let mut hi = x.saturating_add(margin).min(max_x);
+    if !fits(lo) {
+        lo = supply;
+    }
+    if fits(hi) && hi < max_x {
+        hi = max_x;
+    }
     while lo < hi {
         let mid = lo + (hi - lo + 1) / 2;
-        match cost_with_fees(kind, p0, s0, supply, mid, protocol_bps, creator_bps) {
-            Some(c) if c <= lamports => lo = mid,
-            _ => hi = mid - 1,
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
         }
     }
-    Some(lo)
+    Some(lo - supply)
 }
 
 /// The payout a buy locks in if its option wins.

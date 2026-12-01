@@ -47,7 +47,7 @@ describe("pfwa_markets", () => {
     basePrice: new BN(1000),
     doublingShares: new BN("166666666666"),
     maxPot: new BN(10 * SOL),
-    disputeWindow: new BN(2),
+    disputeWindow: new BN(10),
     disputeBond: new BN(1 * SOL),
     resolveTimeout: new BN(4),
     maxDailyMarkets: 100,

@@ -1,216 +1,276 @@
-// End-to-end test on a local validator (`anchor test`): open a market, trade both sides, sell early, check the grace
-// period, resolve, claim, pay the creator. Mirrors the lifecycle of PFWAMarketFactory on Robinhood Chain.
+// End-to-end test on a local validator (`anchor test`): open a market, trade both sides, sell early, propose,
+// dispute, settle, claim, pay the creator, void a market nobody settled, and check the limits.
 import * as anchor from "@coral-xyz/anchor";
 import { Program, BN } from "@coral-xyz/anchor";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync, getAccount, TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { expect } from "chai";
 import { PfwaMarkets } from "../target/types/pfwa_markets";
 
-const ONE = 1_000_000; // one share in raw units
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const SOL = LAMPORTS_PER_SOL;
+const TX_FEE = 5000;
+const BALANCED = 1;
+const INVALID = 255;
 
 describe("pfwa_markets", () => {
-  // Confirm every transaction at "confirmed", the level the checks below read at.
   const env = anchor.AnchorProvider.env();
   const provider = new anchor.AnchorProvider(env.connection, env.wallet, { commitment: "confirmed", preflightCommitment: "confirmed" });
   anchor.setProvider(provider);
   const program = anchor.workspace.PfwaMarkets as Program<PfwaMarkets>;
   const conn = provider.connection;
-  const creator = provider.wallet as anchor.Wallet;
+  const admin = provider.wallet as anchor.Wallet;
 
-  const relayer = Keypair.generate();
+  const resolver = Keypair.generate();
   const treasury = Keypair.generate();
   const alice = Keypair.generate();
   const bob = Keypair.generate();
 
-  const [config] = PublicKey.findProgramAddressSync([Buffer.from("config")], program.programId);
-  const marketPda = (id: number) =>
-    PublicKey.findProgramAddressSync([Buffer.from("market"), new BN(id).toArrayLike(Buffer, "le", 8)], program.programId)[0];
-  const mintPda = (market: PublicKey, i: number) =>
-    PublicKey.findProgramAddressSync([Buffer.from("option"), market.toBuffer(), Buffer.from([i])], program.programId)[0];
+  const pda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, program.programId)[0];
+  const config = pda(Buffer.from("config"));
+  const vault = pda(Buffer.from("buyback"));
+  const marketPda = (id: number) => pda(Buffer.from("market"), new BN(id).toArrayLike(Buffer, "le", 8));
+  const positionPda = (market: PublicKey, owner: PublicKey, option: number) =>
+    pda(Buffer.from("position"), market.toBuffer(), owner.toBuffer(), Buffer.from([option]));
 
-  // Example settings for the test, not the launch settings.
-  const settings = {
-    relayer: relayer.publicKey,
+  // Test settings: the planned launch fees, with short windows so the test runs in seconds.
+  const params = {
+    resolver: resolver.publicKey,
     treasury: treasury.publicKey,
-    creationFee: new BN(0.01 * LAMPORTS_PER_SOL),
-    defaultBasePrice: new BN(600),
-    defaultSlope: new BN(600),
-    defaultFeePerMille: 15,
-    defaultSellFeePerMille: 100,
-    postExpirationGrace: new BN(3),
+    creationFee: new BN(0.02 * SOL),
+    protocolFeeBps: 50,
+    maxCreatorFeeBps: 200,
+    protocolTreasuryBps: 5000,
+    sellTaxBps: 1000,
+    sellPotBps: 7000,
+    sellProtocolBps: 2000,
+    sellCreatorBps: 1000,
+    basePrice: new BN(1000),
+    doublingShares: new BN("166666666666"),
+    maxPot: new BN(10 * SOL),
+    disputeWindow: new BN(2),
+    disputeBond: new BN(1 * SOL),
+    resolveTimeout: new BN(4),
     maxDailyMarkets: 100,
+    relayProgram: Keypair.generate().publicKey,
+    relayConfig: Keypair.generate().publicKey,
+    relayVault: Keypair.generate().publicKey,
+    relayDepositDiscriminator: [0x0d, 0x9e, 0x0d, 0xdf, 0x5f, 0xd5, 0x1c, 0x06],
   };
-
-  const market = marketPda(0);
-  const yes = mintPda(market, 0);
-  const no = mintPda(market, 1);
-  let expiration = 0;
+  const noChange = {
+    newAdmin: null, resolver: null, treasury: null, creationFee: null, protocolFeeBps: null, maxCreatorFeeBps: null,
+    protocolTreasuryBps: null, sellTaxBps: null, sellPotBps: null, sellProtocolBps: null, sellCreatorBps: null,
+    basePrice: null, doublingShares: null, maxPot: null, disputeWindow: null, disputeBond: null, resolveTimeout: null,
+    maxDailyMarkets: null, creationPaused: null, relayProgram: null, relayConfig: null, relayVault: null,
+    relayDepositDiscriminator: null,
+  };
+  const update = (u: Partial<typeof noChange> | Record<string, unknown>) =>
+    program.methods.updateConfig({ ...noChange, ...u } as any).accountsPartial({ config, admin: admin.publicKey }).rpc();
 
   const airdrop = async (to: PublicKey, sol: number) => {
-    const sig = await conn.requestAirdrop(to, sol * LAMPORTS_PER_SOL);
+    const sig = await conn.requestAirdrop(to, sol * SOL);
     await conn.confirmTransaction(sig, "confirmed");
   };
   const bal = (k: PublicKey) => conn.getBalance(k, "confirmed");
-  const shares = async (mint: PublicKey, owner: PublicKey) =>
-    Number((await getAccount(conn, getAssociatedTokenAddressSync(mint, owner), "confirmed")).amount);
+  const chainTime = async () => (await conn.getBlockTime(await conn.getSlot("confirmed"))) ?? 0;
+  const waitUntil = async (t: number) => {
+    while ((await chainTime()) < t) await sleep(500);
+  };
+  const fails = async (p: Promise<unknown>, code: string) => {
+    try {
+      await p;
+    } catch (e: any) {
+      expect(String(e?.error?.errorCode?.code ?? e)).to.contain(code);
+      return;
+    }
+    throw new Error(`expected ${code}`);
+  };
 
-  const buyAccounts = (option: PublicKey, buyer: PublicKey) => ({
-    config,
-    market,
-    optionMint: option,
-    buyer,
-    buyerShares: getAssociatedTokenAddressSync(option, buyer),
-    treasury: treasury.publicKey,
-    tokenProgram: TOKEN_PROGRAM_ID,
-    associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-    systemProgram: SystemProgram.programId,
-  });
+  const create = async (expiresIn: number, promiseBps = 10_000) => {
+    const id = (await program.account.config.fetch(config)).marketCount.toNumber();
+    const market = marketPda(id);
+    const expirationTime = (await chainTime()) + expiresIn;
+    await program.methods
+      .createMarket({ name: `Test market ${id}`, optionNames: ["Yes", "No"], expirationTime: new BN(expirationTime), marketType: 0, curve: BALANCED, creatorFeeBps: 100, promiseBps })
+      .accountsPartial({ config, market, creator: admin.publicKey, treasury: treasury.publicKey, buybackVault: vault })
+      .rpc();
+    return { market, expirationTime };
+  };
+  const buyIn = (market: PublicKey, who: Keypair, option: number, lamports: number) =>
+    program.methods
+      .buyExactIn(option, new BN(lamports), new BN(1))
+      .accountsPartial({ config, market, position: positionPda(market, who.publicKey, option), buyer: who.publicKey, treasury: treasury.publicKey, buybackVault: vault })
+      .signers([who])
+      .rpc();
+  const claim = (market: PublicKey, who: Keypair, option: number) =>
+    program.methods
+      .claim(option)
+      .accountsPartial({ market, position: positionPda(market, who.publicKey, option), owner: who.publicKey })
+      .signers([who])
+      .rpc();
+  const voidLate = (market: PublicKey) =>
+    program.methods
+      .voidUnresolved()
+      .accountsPartial({ config, market, signer: alice.publicKey, disputer: alice.publicKey, treasury: treasury.publicKey })
+      .signers([alice])
+      .rpc();
 
   before(async () => {
-    await Promise.all([airdrop(relayer.publicKey, 2), airdrop(treasury.publicKey, 1), airdrop(alice.publicKey, 10), airdrop(bob.publicKey, 10)]);
+    await Promise.all([airdrop(resolver.publicKey, 2), airdrop(treasury.publicKey, 1), airdrop(alice.publicKey, 20), airdrop(bob.publicKey, 20)]);
   });
 
-  it("initializes", async () => {
-    await program.methods.initialize(settings).accountsPartial({ config, admin: creator.publicKey }).rpc();
+  it("initializes, and refuses a sell tax at or below the buy fees", async () => {
+    await program.methods.initialize(params).accountsPartial({ config, buybackVault: vault, admin: admin.publicKey }).rpc();
     const c = await program.account.config.fetch(config);
-    expect(c.admin.toBase58()).to.eq(creator.publicKey.toBase58());
-    expect(c.defaultFeePerMille).to.eq(15);
+    expect(c.admin.toBase58()).to.eq(admin.publicKey.toBase58());
+    expect(c.sellTaxBps).to.eq(1000);
+    await fails(update({ sellTaxBps: 250 }), "SellTaxTooLow");
+    await fails(update({ sellPotBps: 6000 }), "BadSplit");
   });
 
-  it("opens a market and pays the creation fee to the treasury", async () => {
-    const before = await bal(treasury.publicKey);
-    expiration = Math.floor(Date.now() / 1000) + 12;
+  let m0: PublicKey;
+
+  it("charges the creation fee, half to the treasury and half to the buyback vault", async () => {
+    const [t0, v0] = [await bal(treasury.publicKey), await bal(vault)];
+    ({ market: m0 } = await create(60));
+    expect((await bal(treasury.publicKey)) - t0).to.eq(0.01 * SOL);
+    expect((await bal(vault)) - v0).to.eq(0.01 * SOL);
+  });
+
+  it("buys lock in a promise of at least the cost, and the fees split as set", async () => {
+    const [t0, v0] = [await bal(treasury.publicKey), await bal(vault)];
+    await buyIn(m0, alice, 0, 1 * SOL);
+    await buyIn(m0, bob, 1, 1 * SOL);
+    const m = await program.account.market.fetch(m0);
+    const a = await program.account.position.fetch(positionPda(m0, alice.publicKey, 0));
+    const b = await program.account.position.fetch(positionPda(m0, bob.publicKey, 1));
+    expect(a.promise.gte(a.cost)).to.eq(true);
+    expect(b.promise.gte(b.cost)).to.eq(true);
+    const pot = m.reserves[0].add(m.reserves[1]).add(m.bonusPot);
+    expect(m.promised[0].lte(pot) && m.promised[1].lte(pot)).to.eq(true);
+    // 0.5% protocol fee on each buy's curve cost, split between treasury and vault; the 1% creator fee stays in the market.
+    const protocol = Math.floor((a.cost.toNumber() * 50) / 10_000) + Math.floor((b.cost.toNumber() * 50) / 10_000);
+    const toTreasury = (await bal(treasury.publicKey)) - t0;
+    const toVault = (await bal(vault)) - v0;
+    expect(toTreasury + toVault).to.eq(protocol);
+    expect(Math.abs(toTreasury - toVault)).to.be.lte(2);
+    expect(m.creatorFeesOwed.toNumber()).to.be.greaterThan(0);
+  });
+
+  it("an early sell pays at least the 10% sell tax, and most of it stays in the pot", async () => {
+    const pos = positionPda(m0, bob.publicKey, 1);
+    const before = await program.account.position.fetch(pos);
+    const m1 = await program.account.market.fetch(m0);
+    const b0 = await bal(bob.publicKey);
     await program.methods
-      .createMarket("PONS or STONK: higher market cap at expiry?", ["PONS", "STONK"], new BN(expiration), 0)
-      .accountsPartial({ config, market, creator: creator.publicKey, treasury: treasury.publicKey })
+      .sell(1, before.shares.divn(2), new BN(0))
+      .accountsPartial({ config, market: m0, position: pos, seller: bob.publicKey, treasury: treasury.publicKey, buybackVault: vault })
+      .signers([bob])
       .rpc();
-    for (const [i, mint] of [yes, no].entries()) {
-      await program.methods.initOption(i).accountsPartial({ market, optionMint: mint, payer: creator.publicKey }).rpc();
-    }
-    expect((await bal(treasury.publicKey)) - before).to.eq(0.01 * LAMPORTS_PER_SOL);
+    const m2 = await program.account.market.fetch(m0);
+    const value = m1.reserves[1].sub(m2.reserves[1]).toNumber();
+    const got = (await bal(bob.publicKey)) - b0 + TX_FEE;
+    expect(got).to.be.lte(Math.floor(value * 0.9) + 1);
+    expect(m2.bonusPot.toNumber()).to.be.gte(Math.floor(value * 0.07) - 1);
+    const pot = m2.reserves[0].add(m2.reserves[1]).add(m2.bonusPot);
+    expect(m2.promised[0].lte(pot) && m2.promised[1].lte(pot)).to.eq(true);
+  });
+
+  it("caps a market's pot", async () => {
+    await update({ maxPot: new BN(2.5 * SOL) });
+    await fails(buyIn(m0, alice, 0, 2 * SOL), "MarketFull");
+    await update({ maxPot: new BN(10 * SOL) });
+  });
+
+  it("only the resolver or admin can propose before the end, and trading stops once proposed", async () => {
+    await fails(program.methods.propose(0).accountsPartial({ config, market: m0, signer: alice.publicKey }).signers([alice]).rpc(), "NotResolver");
+    await program.methods.propose(1).accountsPartial({ config, market: m0, signer: resolver.publicKey }).signers([resolver]).rpc();
+    await fails(buyIn(m0, alice, 0, 0.1 * SOL), "NotOpen");
+  });
+
+  it("only the admin settles a dispute, and a dispute that changes the outcome gets its bond back", async () => {
+    await program.methods.dispute().accountsPartial({ config, market: m0, disputer: alice.publicKey }).signers([alice]).rpc();
+    const settle = (signer: Keypair | null) =>
+      program.methods
+        .settleDispute(0)
+        .accountsPartial({ config, market: m0, signer: signer ? signer.publicKey : admin.publicKey, disputer: alice.publicKey, treasury: treasury.publicKey })
+        .signers(signer ? [signer] : [])
+        .rpc();
+    await fails(settle(bob), "NotAdmin");
+    const a0 = await bal(alice.publicKey);
+    await settle(null);
+    expect((await bal(alice.publicKey)) - a0).to.eq(1 * SOL);
+    const m = await program.account.market.fetch(m0);
+    expect(m.status).to.eq(3);
+    expect(m.winningOption).to.eq(0);
+  });
+
+  it("the winner gets at least their promise, and the whole pot is paid out", async () => {
+    const a = await program.account.position.fetch(positionPda(m0, alice.publicKey, 0));
+    const a0 = await bal(alice.publicKey);
+    await claim(m0, alice, 0);
+    expect((await bal(alice.publicKey)) - a0 + TX_FEE).to.be.gte(a.promise.toNumber());
+    expect(await conn.getAccountInfo(positionPda(m0, alice.publicKey, 0), "confirmed")).to.eq(null);
+    await claim(m0, bob, 1); // a losing position just closes
+    expect((await program.account.market.fetch(m0)).payoutLeft.toNumber()).to.be.lte(1);
+  });
+
+  it("creator fees go to the creator", async () => {
+    const owed = (await program.account.market.fetch(m0)).creatorFeesOwed.toNumber();
+    const c0 = await bal(admin.publicKey);
+    await program.methods.claimCreatorFees().accountsPartial({ market: m0, feeRecipient: admin.publicKey }).rpc();
+    expect((await bal(admin.publicKey)) - c0 + TX_FEE).to.eq(owed);
+  });
+
+  it("a market nobody settles is voided after the timeout and refunds by what each paid", async () => {
+    const { market, expirationTime } = await create(4, 5000);
+    await buyIn(market, alice, 0, 0.5 * SOL);
+    await buyIn(market, bob, 1, 1.5 * SOL);
+    await fails(voidLate(market), "NotTimedOut");
+    await waitUntil(expirationTime + params.resolveTimeout.toNumber() + 1);
+    await voidLate(market);
+    const a = await program.account.position.fetch(positionPda(market, alice.publicKey, 0));
+    const b = await program.account.position.fetch(positionPda(market, bob.publicKey, 1));
+    const [a0, b0] = [await bal(alice.publicKey), await bal(bob.publicKey)];
+    await claim(market, alice, 0);
+    await claim(market, bob, 1);
+    // Each gets back what they paid into the curve, plus the position's rent.
+    expect(Math.abs((await bal(alice.publicKey)) - a0 + TX_FEE - a.cost.toNumber())).to.be.lt(0.01 * SOL);
+    expect(Math.abs((await bal(bob.publicKey)) - b0 + TX_FEE - b.cost.toNumber())).to.be.lt(0.01 * SOL);
+    expect((await program.account.market.fetch(market)).status).to.eq(4);
+  });
+
+  it("the creator can propose once the market has ended, and it finalizes after the dispute window", async () => {
+    const { market, expirationTime } = await create(4);
+    await buyIn(market, alice, 0, 0.2 * SOL);
+    await waitUntil(expirationTime + 1);
+    await program.methods.propose(0).accountsPartial({ config, market, signer: admin.publicKey }).rpc();
+    await fails(program.methods.finalize().accountsPartial({ config, market, treasury: treasury.publicKey }).rpc(), "DisputeWindowOpen");
     const m = await program.account.market.fetch(market);
-    expect(m.optionNames).to.deep.eq(["PONS", "STONK"]);
-    expect(m.optionsReady).to.eq(0b11);
+    await waitUntil(m.proposedAt.toNumber() + params.disputeWindow.toNumber() + 1);
+    await program.methods.finalize().accountsPartial({ config, market, treasury: treasury.publicKey }).rpc();
+    expect((await program.account.market.fetch(market)).status).to.eq(3);
+    await claim(market, alice, 0);
   });
 
-  it("buys exact shares: curve cost into the market, 1.5% to the creator's tab and 1.5% to the treasury", async () => {
-    const tBefore = await bal(treasury.publicKey);
-    // 100 shares from zero: 600·100 + 600·100²/2 = 3,060,000 lamports; fee 45,900 each side
-    await program.methods.buy(0, new BN(100 * ONE), new BN(LAMPORTS_PER_SOL)).accountsPartial(buyAccounts(yes, alice.publicKey)).signers([alice]).rpc();
-    expect(await shares(yes, alice.publicKey)).to.eq(100 * ONE);
+  it("an invalid outcome refunds everyone", async () => {
+    const { market } = await create(60);
+    await buyIn(market, alice, 0, 0.3 * SOL);
+    await program.methods.propose(INVALID).accountsPartial({ config, market, signer: resolver.publicKey }).signers([resolver]).rpc();
     const m = await program.account.market.fetch(market);
-    expect(m.reserves[0].toNumber()).to.eq(3_060_000);
-    expect(m.creatorFeesOwed.toNumber()).to.eq(45_900);
-    expect((await bal(treasury.publicKey)) - tBefore).to.eq(45_900);
+    await waitUntil(m.proposedAt.toNumber() + params.disputeWindow.toNumber() + 1);
+    await program.methods.finalize().accountsPartial({ config, market, treasury: treasury.publicKey }).rpc();
+    expect((await program.account.market.fetch(market)).status).to.eq(4);
+    await claim(market, alice, 0);
   });
 
-  it("rejects a buy past the slippage limit", async () => {
-    try {
-      await program.methods.buy(0, new BN(100 * ONE), new BN(1000)).accountsPartial(buyAccounts(yes, alice.publicKey)).signers([alice]).rpc();
-      expect.fail("should fail");
-    } catch (e: any) {
-      expect(String(e)).to.match(/Slippage/);
-    }
-  });
-
-  it("buys with a fixed amount of SOL (what pay-from-any-chain uses)", async () => {
-    const before = await bal(bob.publicKey);
-    await program.methods.buyExactIn(1, new BN(0.05 * LAMPORTS_PER_SOL), new BN(1)).accountsPartial(buyAccounts(no, bob.publicKey)).signers([bob]).rpc();
-    const got = await shares(no, bob.publicKey);
-    expect(got).to.be.greaterThan(0);
-    const spent = before - (await bal(bob.publicKey));
-    // Spent at most 0.05 SOL plus the token account's rent and the transaction fee.
-    expect(spent).to.be.lessThan(0.05 * LAMPORTS_PER_SOL + 0.003 * LAMPORTS_PER_SOL);
-  });
-
-  it("sells early with the 10% penalty: half to the treasury, half to the winners' pot", async () => {
-    const m0 = await program.account.market.fetch(market);
-    await program.methods.sell(0, new BN(10 * ONE), new BN(0)).accountsPartial({
-      config, market, optionMint: yes, seller: alice.publicKey,
-      sellerShares: getAssociatedTokenAddressSync(yes, alice.publicKey), treasury: treasury.publicKey, tokenProgram: TOKEN_PROGRAM_ID,
-    }).signers([alice]).rpc();
-    const m1 = await program.account.market.fetch(market);
-    // Selling shares 90→100: 600·10 + 600·(10·90 + 10²/2) = 576,000; penalty 57,600 → 28,800 pot
-    expect(m0.reserves[0].toNumber() - m1.reserves[0].toNumber()).to.eq(576_000);
-    expect(m1.bonusPot.toNumber()).to.eq(28_800);
-  });
-
-  it("blocks trading in the grace period after expiration", async () => {
-    // Wait on the chain's clock, not this machine's.
-    const chainTime = async () => (await conn.getBlockTime(await conn.getSlot("confirmed"))) ?? 0;
-    while ((await chainTime()) < expiration + 1) await sleep(500);
-    try {
-      await program.methods.buy(0, new BN(ONE), new BN(LAMPORTS_PER_SOL)).accountsPartial(buyAccounts(yes, alice.publicKey)).signers([alice]).rpc();
-      expect.fail("should fail");
-    } catch (e: any) {
-      expect(String(e)).to.match(/GracePeriod/);
-    }
-  });
-
-  it("only the creator, admin or relayer can resolve", async () => {
-    try {
-      await program.methods.resolve(0).accountsPartial({ config, market, winningMint: yes, signer: bob.publicKey, treasury: treasury.publicKey }).signers([bob]).rpc();
-      expect.fail("should fail");
-    } catch (e: any) {
-      expect(String(e)).to.match(/NotResolver/);
-    }
-  });
-
-  it("resolves: every reserve plus the pot goes to the winners at one fixed price", async () => {
-    const m0 = await program.account.market.fetch(market);
-    const pool = m0.reserves[0].toNumber() + m0.reserves[1].toNumber() + m0.bonusPot.toNumber();
-    await program.methods.resolve(0).accountsPartial({ config, market, winningMint: yes, signer: creator.publicKey, treasury: treasury.publicKey }).rpc();
-    const m = await program.account.market.fetch(market);
-    expect(m.resolved).to.eq(true);
-    expect(m.payoutPool.toNumber()).to.eq(pool);
-
-    const before = await bal(alice.publicKey);
-    await program.methods.claimWinnings(0).accountsPartial({
-      market, optionMint: yes, claimant: alice.publicKey,
-      claimantShares: getAssociatedTokenAddressSync(yes, alice.publicKey), tokenProgram: TOKEN_PROGRAM_ID,
-    }).signers([alice]).rpc();
-    const gained = (await bal(alice.publicKey)) - before;
-    // Alice holds every YES share, so she gets the whole pool, less rounding and the transaction fee.
-    expect(gained).to.be.greaterThan(pool - 10_000);
-    expect(await shares(yes, alice.publicKey)).to.eq(0);
-  });
-
-  it("losers can't claim", async () => {
-    try {
-      await program.methods.claimWinnings(1).accountsPartial({
-        market, optionMint: no, claimant: bob.publicKey,
-        claimantShares: getAssociatedTokenAddressSync(no, bob.publicKey), tokenProgram: TOKEN_PROGRAM_ID,
-      }).signers([bob]).rpc();
-      expect.fail("should fail");
-    } catch (e: any) {
-      expect(String(e)).to.match(/NotWinner/);
-    }
-  });
-
-  it("anyone can send the creator their fees", async () => {
-    const owed = (await program.account.market.fetch(market)).creatorFeesOwed.toNumber();
-    const before = await bal(creator.publicKey);
-    await program.methods.claimCreatorFees().accountsPartial({ market, feeRecipient: creator.publicKey }).rpc();
-    // The creator also paid this transaction's fee here.
-    expect((await bal(creator.publicKey)) - before).to.be.greaterThan(owed - 10_000);
-    expect((await program.account.market.fetch(market)).creatorFeesOwed.toNumber()).to.eq(0);
-  });
-
-  it("fees can only go down", async () => {
-    const id = 1;
-    const m2 = marketPda(id);
-    await program.methods
-      .createMarket("Second market", ["YES", "NO"], new BN(Math.floor(Date.now() / 1000) + 3600), 0)
-      .accountsPartial({ config, market: m2, creator: creator.publicKey, treasury: treasury.publicKey })
-      .rpc();
-    await program.methods.setMarketFee(10).accountsPartial({ config, market: m2, signer: creator.publicKey }).rpc();
-    try {
-      await program.methods.setMarketFee(20).accountsPartial({ config, market: m2, signer: creator.publicKey }).rpc();
-      expect.fail("should fail");
-    } catch (e: any) {
-      expect(String(e)).to.match(/FeeCanOnlyGoDown/);
-    }
+  it("buyback only sends to Relay's accounts from the config", async () => {
+    await fails(
+      program.methods
+        .buyback(new BN(1000), Array(32).fill(1))
+        .accountsPartial({ config, buybackVault: vault, signer: resolver.publicKey, relayProgram: SystemProgram.programId, relayConfig: params.relayConfig, relayVault: params.relayVault })
+        .signers([resolver])
+        .rpc(),
+      "WrongRelay",
+    );
   });
 });

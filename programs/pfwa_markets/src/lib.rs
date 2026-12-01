@@ -869,8 +869,13 @@ pub struct Initialize<'info> {
     /// The $PFWA buyback vault: a system account only this program can sign for.
     #[account(mut, seeds = [VAULT_SEED], bump)]
     pub buyback_vault: SystemAccount<'info>,
+    /// Only the wallet that controls program updates can set the program up, so nobody can claim it first.
     #[account(mut)]
     pub admin: Signer<'info>,
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()) @ PfwaError::NotUpgradeAuthority)]
+    pub program: Program<'info, crate::program::PfwaMarkets>,
+    #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()) @ PfwaError::NotUpgradeAuthority)]
+    pub program_data: Account<'info, ProgramData>,
     pub system_program: Program<'info, System>,
 }
 
@@ -1169,6 +1174,8 @@ pub struct BuybackSent {
 pub enum PfwaError {
     #[msg("Only the admin can do this")]
     NotAdmin,
+    #[msg("Only the program's upgrade authority can set it up")]
+    NotUpgradeAuthority,
     #[msg("Only the market's creator or the admin can do this")]
     NotCreator,
     #[msg("You can't resolve this market")]

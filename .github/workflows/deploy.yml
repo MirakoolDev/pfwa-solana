@@ -1,0 +1,125 @@
+name: deploy
+
+# Run by hand from the Actions tab. Builds the program, deploys it with the deployer key, sets it up from
+# deploy/<cluster>.json, hands the admin role and control of program updates to the settings' admin, and closes
+# leftover deploy buffers. Needs secrets DEPLOYER_KEYPAIR and PROGRAM_KEYPAIR, variable RESOLVER_ADDRESS
+# (scripts/new-keys.mjs sets all three) and, for mainnet, secret MAINNET_RPC_URL (optional; the public RPC otherwise).
+
+on:
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: devnet or mainnet
+        type: choice
+        options: [devnet, mainnet]
+        default: devnet
+      confirm:
+        description: For mainnet, type MAINNET
+        required: false
+
+env:
+  SOLANA_VERSION: v3.1.14
+  ANCHOR_VERSION: v0.31.1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the inputs
+        run: |
+          if [ "${{ inputs.cluster }}" = "mainnet" ] && [ "${{ inputs.confirm }}" != "MAINNET" ]; then
+            echo "Type MAINNET in the confirm box to deploy to mainnet."; exit 1
+          fi
+          test -f deploy/${{ inputs.cluster }}.json || { echo "deploy/${{ inputs.cluster }}.json is missing"; exit 1; }
+          test -n "${{ vars.RESOLVER_ADDRESS }}" || { echo "RESOLVER_ADDRESS is not set; run scripts/new-keys.mjs"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Solana and Anchor
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/solana
+            ~/.cargo/bin/anchor
+            ~/.cache/solana
+          key: tools-${{ env.SOLANA_VERSION }}-${{ env.ANCHOR_VERSION }}
+
+      - name: Install Solana
+        run: |
+          if [ ! -x ~/.local/share/solana/install/active_release/bin/solana ]; then
+            sh -c "$(curl -sSfL https://release.anza.xyz/${SOLANA_VERSION}/install)"
+          fi
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+
+      - name: Install Anchor
+        run: |
+          if [ ! -x ~/.cargo/bin/anchor ]; then
+            cargo install --git https://github.com/solana-foundation/anchor --tag ${ANCHOR_VERSION} anchor-cli --locked
+          fi
+
+      - name: Keys and network
+        env:
+          DEPLOYER_KEYPAIR: ${{ secrets.DEPLOYER_KEYPAIR }}
+          PROGRAM_KEYPAIR: ${{ secrets.PROGRAM_KEYPAIR }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+        run: |
+          umask 077
+          mkdir -p target/deploy ~/.config/solana
+          printf '%s' "$DEPLOYER_KEYPAIR" > ~/.config/solana/id.json
+          printf '%s' "$PROGRAM_KEYPAIR" > target/deploy/pfwa_markets-keypair.json
+          if [ "${{ inputs.cluster }}" = "mainnet" ]; then
+            echo "RPC=${MAINNET_RPC_URL:-https://api.mainnet-beta.solana.com}" >> $GITHUB_ENV
+          else
+            echo "RPC=https://api.devnet.solana.com" >> $GITHUB_ENV
+          fi
+          echo "PROGRAM_ID=$(solana-keygen pubkey target/deploy/pfwa_markets-keypair.json)" >> $GITHUB_ENV
+          echo "DEPLOYER=$(solana-keygen pubkey ~/.config/solana/id.json)" >> $GITHUB_ENV
+
+      - name: Build with the program's address
+        run: |
+          anchor keys sync
+          anchor build
+          ls -l target/deploy/pfwa_markets.so
+          echo "Program $PROGRAM_ID, deployer $DEPLOYER"
+          echo "Rent for the program: $(solana rent $(stat -c%s target/deploy/pfwa_markets.so) | head -1)"
+          echo "Deployer balance: $(solana balance $DEPLOYER --url $RPC)"
+
+      - name: Deploy
+        run: |
+          solana program deploy target/deploy/pfwa_markets.so \
+            --program-id target/deploy/pfwa_markets-keypair.json \
+            --url "$RPC" --with-compute-unit-price 50000 --max-sign-attempts 60 --use-rpc
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm install
+
+      - name: Set up the program and hand over the admin role
+        env:
+          RESOLVER_ADDRESS: ${{ vars.RESOLVER_ADDRESS }}
+        run: node scripts/initialize.mjs "$RPC" ~/.config/solana/id.json deploy/${{ inputs.cluster }}.json
+
+      - name: Hand over control of program updates
+        run: |
+          ADMIN=$(node -e 'console.log(require("./deploy/${{ inputs.cluster }}.json").admin)')
+          CURRENT=$(solana program show $PROGRAM_ID --url "$RPC" | awk '/Authority/ {print $2}')
+          if [ "$CURRENT" = "$DEPLOYER" ]; then
+            solana program set-upgrade-authority $PROGRAM_ID --new-upgrade-authority $ADMIN --skip-new-upgrade-authority-signer-check --url "$RPC"
+          fi
+          solana program show $PROGRAM_ID --url "$RPC"
+
+      - name: Return SOL from leftover deploy buffers
+        if: always()
+        run: solana program close --buffers --url "$RPC" || true
+
+      - name: Keep the IDL
+        uses: actions/upload-artifact@v4
+        with:
+          name: idl-${{ inputs.cluster }}
+          path: |
+            target/idl/pfwa_markets.json
+            target/types/pfwa_markets.ts

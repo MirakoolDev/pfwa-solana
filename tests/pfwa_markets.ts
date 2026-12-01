@@ -8,7 +8,7 @@ import { PfwaMarkets } from "../target/types/pfwa_markets";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SOL = LAMPORTS_PER_SOL;
-const TX_FEE = 5000;
+// The test wallet pays every transaction fee, so other wallets' balances change only by what the program moves.
 const BALANCED = 1;
 const INVALID = 255;
 
@@ -28,6 +28,7 @@ describe("pfwa_markets", () => {
   const pda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, program.programId)[0];
   const config = pda(Buffer.from("config"));
   const vault = pda(Buffer.from("buyback"));
+  const programData = PublicKey.findProgramAddressSync([program.programId.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
   const marketPda = (id: number) => pda(Buffer.from("market"), new BN(id).toArrayLike(Buffer, "le", 8));
   const positionPda = (market: PublicKey, owner: PublicKey, option: number) =>
     pda(Buffer.from("position"), market.toBuffer(), owner.toBuffer(), Buffer.from([option]));
@@ -118,8 +119,11 @@ describe("pfwa_markets", () => {
     await Promise.all([airdrop(resolver.publicKey, 2), airdrop(treasury.publicKey, 1), airdrop(alice.publicKey, 20), airdrop(bob.publicKey, 20)]);
   });
 
-  it("initializes, and refuses a sell tax at or below the buy fees", async () => {
-    await program.methods.initialize(params).accountsPartial({ config, buybackVault: vault, admin: admin.publicKey }).rpc();
+  it("only the upgrade authority can initialize; it refuses a sell tax at or below the buy fees", async () => {
+    const init = (who: PublicKey) =>
+      program.methods.initialize(params).accountsPartial({ config, buybackVault: vault, admin: who, program: program.programId, programData });
+    await fails(init(alice.publicKey).signers([alice]).rpc(), "NotUpgradeAuthority");
+    await init(admin.publicKey).rpc();
     const c = await program.account.config.fetch(config);
     expect(c.admin.toBase58()).to.eq(admin.publicKey.toBase58());
     expect(c.sellTaxBps).to.eq(1000);
@@ -168,7 +172,7 @@ describe("pfwa_markets", () => {
       .rpc();
     const m2 = await program.account.market.fetch(m0);
     const value = m1.reserves[1].sub(m2.reserves[1]).toNumber();
-    const got = (await bal(bob.publicKey)) - b0 + TX_FEE;
+    const got = (await bal(bob.publicKey)) - b0;
     expect(got).to.be.lte(Math.floor(value * 0.9) + 1);
     expect(m2.bonusPot.toNumber()).to.be.gte(Math.floor(value * 0.07) - 1);
     const pot = m2.reserves[0].add(m2.reserves[1]).add(m2.bonusPot);
@@ -208,7 +212,7 @@ describe("pfwa_markets", () => {
     const a = await program.account.position.fetch(positionPda(m0, alice.publicKey, 0));
     const a0 = await bal(alice.publicKey);
     await claim(m0, alice, 0);
-    expect((await bal(alice.publicKey)) - a0 + TX_FEE).to.be.gte(a.promise.toNumber());
+    expect((await bal(alice.publicKey)) - a0).to.be.gte(a.promise.toNumber());
     expect(await conn.getAccountInfo(positionPda(m0, alice.publicKey, 0), "confirmed")).to.eq(null);
     await claim(m0, bob, 1); // a losing position just closes
     expect((await program.account.market.fetch(m0)).payoutLeft.toNumber()).to.be.lte(1);
@@ -216,9 +220,11 @@ describe("pfwa_markets", () => {
 
   it("creator fees go to the creator", async () => {
     const owed = (await program.account.market.fetch(m0)).creatorFeesOwed.toNumber();
-    const c0 = await bal(admin.publicKey);
+    expect(owed).to.be.greaterThan(0);
+    const m0Before = await bal(m0);
     await program.methods.claimCreatorFees().accountsPartial({ market: m0, feeRecipient: admin.publicKey }).rpc();
-    expect((await bal(admin.publicKey)) - c0 + TX_FEE).to.eq(owed);
+    expect(m0Before - (await bal(m0))).to.eq(owed);
+    expect((await program.account.market.fetch(m0)).creatorFeesOwed.toNumber()).to.eq(0);
   });
 
   it("a market nobody settles is voided after the timeout and refunds by what each paid", async () => {
@@ -234,8 +240,8 @@ describe("pfwa_markets", () => {
     await claim(market, alice, 0);
     await claim(market, bob, 1);
     // Each gets back what they paid into the curve, plus the position's rent.
-    expect(Math.abs((await bal(alice.publicKey)) - a0 + TX_FEE - a.cost.toNumber())).to.be.lt(0.01 * SOL);
-    expect(Math.abs((await bal(bob.publicKey)) - b0 + TX_FEE - b.cost.toNumber())).to.be.lt(0.01 * SOL);
+    expect(Math.abs((await bal(alice.publicKey)) - a0 - a.cost.toNumber())).to.be.lt(0.01 * SOL);
+    expect(Math.abs((await bal(bob.publicKey)) - b0 - b.cost.toNumber())).to.be.lt(0.01 * SOL);
     expect((await program.account.market.fetch(market)).status).to.eq(4);
   });
 

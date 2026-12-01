@@ -57,3 +57,10 @@ jobs:
 
       - name: Build and test on a local validator
         run: anchor test
+
+      - name: Program size and storage deposit
+        if: always()
+        run: |
+          SIZE=$(stat -c%s target/deploy/pfwa_markets.so)
+          echo "Program size: $SIZE bytes"
+          solana rent $SIZE --url https://api.mainnet-beta.solana.com | head -1

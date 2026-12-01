@@ -142,7 +142,9 @@ describe("pfwa_markets", () => {
 
   it("buys lock in a promise of at least the cost, and the fees split as set", async () => {
     const [t0, v0] = [await bal(treasury.publicKey), await bal(vault)];
-    await buyIn(m0, alice, 0, 1 * SOL);
+    const sig = await buyIn(m0, alice, 0, 1 * SOL);
+    const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    console.log("      compute used by a 1 SOL buy:", tx?.meta?.computeUnitsConsumed, "of 200000");
     await buyIn(m0, bob, 1, 1 * SOL);
     const m = await program.account.market.fetch(m0);
     const a = await program.account.position.fetch(positionPda(m0, alice.publicKey, 0));

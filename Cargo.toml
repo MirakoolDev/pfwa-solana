@@ -4,7 +4,7 @@ resolver = "2"
 
 [profile.release]
 # Optimise for size: the program's storage deposit is paid per byte. Overflow checks stay on.
-opt-level = "s"
+opt-level = "z"
 overflow-checks = true
 lto = "fat"
 codegen-units = 1

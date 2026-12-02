@@ -3,7 +3,7 @@ name: deploy
 # Run by hand from the Actions tab. Builds the program, deploys it with the deployer key, sets it up from
 # deploy/<cluster>.json, hands the admin role (and, on mainnet, control of program updates) to the settings' admin,
 # and closes leftover deploy buffers. Needs secrets DEPLOYER_KEYPAIR and PROGRAM_KEYPAIR, variable RESOLVER_ADDRESS
-# (scripts/new-keys.mjs sets all three) and, for mainnet, secret MAINNET_RPC_URL (optional; the public RPC otherwise).
+# (scripts/new-keys.mjs sets all three) and optionally secrets RPC_URL (mainnet) and DEVNET_RPC_URL (devnet); the public RPC otherwise.
 
 on:
   workflow_dispatch:
@@ -63,16 +63,17 @@ jobs:
         env:
           DEPLOYER_KEYPAIR: ${{ secrets.DEPLOYER_KEYPAIR }}
           PROGRAM_KEYPAIR: ${{ secrets.PROGRAM_KEYPAIR }}
-          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+          RPC_URL: ${{ secrets.RPC_URL }}
+          DEVNET_RPC_URL: ${{ secrets.DEVNET_RPC_URL }}
         run: |
           umask 077
           mkdir -p target/deploy ~/.config/solana
           printf '%s' "$DEPLOYER_KEYPAIR" > ~/.config/solana/id.json
           printf '%s' "$PROGRAM_KEYPAIR" > target/deploy/pfwa_markets-keypair.json
           if [ "${{ inputs.cluster }}" = "mainnet" ]; then
-            echo "RPC=${MAINNET_RPC_URL:-https://api.mainnet-beta.solana.com}" >> $GITHUB_ENV
+            echo "RPC=${RPC_URL:-https://api.mainnet-beta.solana.com}" >> $GITHUB_ENV
           else
-            echo "RPC=https://api.devnet.solana.com" >> $GITHUB_ENV
+            echo "RPC=${DEVNET_RPC_URL:-https://api.devnet.solana.com}" >> $GITHUB_ENV
           fi
           echo "PROGRAM_ID=$(solana-keygen pubkey target/deploy/pfwa_markets-keypair.json)" >> $GITHUB_ENV
           echo "DEPLOYER=$(solana-keygen pubkey ~/.config/solana/id.json)" >> $GITHUB_ENV
@@ -86,11 +87,21 @@ jobs:
           echo "Rent for the program: $(solana rent $(stat -c%s target/deploy/pfwa_markets.so) | head -1)"
           echo "Deployer balance: $(solana balance $DEPLOYER --url $RPC)"
 
+      # The upload goes straight to the validators (not through the RPC, which rate-limits ~400 writes), and is tried
+      # up to 3 times. A failed attempt's buffer is closed so its deposit comes back before the next try.
       - name: Deploy
         run: |
-          solana program deploy target/deploy/pfwa_markets.so \
-            --program-id target/deploy/pfwa_markets-keypair.json \
-            --url "$RPC" --with-compute-unit-price 50000 --max-sign-attempts 60 --use-rpc
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt"
+            if solana program deploy target/deploy/pfwa_markets.so \
+                --program-id target/deploy/pfwa_markets-keypair.json \
+                --url "$RPC" --with-compute-unit-price 100000 --max-sign-attempts 100; then
+              exit 0
+            fi
+            solana program close --buffers --url "$RPC" || true
+            sleep 20
+          done
+          exit 1
 
       - uses: actions/setup-node@v4
         with:

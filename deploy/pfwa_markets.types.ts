@@ -16,7 +16,9 @@ export type PfwaMarkets = {
     {
       "name": "buy",
       "docs": [
-        "Buy exactly `shares` raw units (1 share = 1,000,000) of an option, paying at most `max_lamports` in total."
+        "Buy an option. With `exact_in`, spend at most `amount` lamports (fees included) for at least `limit` raw",
+        "shares; only what the shares cost is taken (for pay-from-any-chain, where the amount is what arrived).",
+        "Otherwise buy exactly `amount` raw shares (1 share = 1,000,000) for at most `limit` lamports in total."
       ],
       "discriminator": [
         102,
@@ -115,124 +117,16 @@ export type PfwaMarkets = {
           "type": "u8"
         },
         {
-          "name": "shares",
+          "name": "amount",
           "type": "u64"
         },
         {
-          "name": "maxLamports",
-          "type": "u64"
-        }
-      ]
-    },
-    {
-      "name": "buyExactIn",
-      "docs": [
-        "Spend at most `lamports` (fees included) on an option, for at least `min_shares`. Only what the shares cost",
-        "is taken. For pay-from-any-chain, where the amount to spend is what arrived."
-      ],
-      "discriminator": [
-        250,
-        234,
-        13,
-        123,
-        213,
-        156,
-        19,
-        236
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "position",
-          "writable": true
-        },
-        {
-          "name": "buyer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "treasury",
-          "writable": true
-        },
-        {
-          "name": "buybackVault",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  98,
-                  117,
-                  121,
-                  98,
-                  97,
-                  99,
-                  107
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "systemProgram",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "option",
-          "type": "u8"
-        },
-        {
-          "name": "lamports",
+          "name": "limit",
           "type": "u64"
         },
         {
-          "name": "minShares",
-          "type": "u64"
+          "name": "exactIn",
+          "type": "bool"
         }
       ]
     },
@@ -330,9 +224,10 @@ export type PfwaMarkets = {
     {
       "name": "claim",
       "docs": [
-        "Collect a position after settlement and close it (its rent comes back too). A winning position gets its promise",
-        "plus its share of the pot beyond every promise; on a void market every position gets back its share of the",
-        "pot by what it paid in; a losing position just closes."
+        "Collect a position and close it (its rent comes back too). After settlement, a winning position gets its",
+        "promise plus its share of the pot beyond every promise; on a void market every position gets back its share",
+        "of the pot by what it paid in; a losing position just closes. Before settlement, only an empty position",
+        "(everything sold) can be closed."
       ],
       "discriminator": [
         62,
@@ -434,65 +329,10 @@ export type PfwaMarkets = {
       "args": []
     },
     {
-      "name": "closePosition",
-      "docs": [
-        "Close an empty position (everything sold) to get its rent back."
-      ],
-      "discriminator": [
-        123,
-        134,
-        81,
-        0,
-        49,
-        68,
-        98,
-        98
-      ],
-      "accounts": [
-        {
-          "name": "market",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "position",
-          "writable": true
-        },
-        {
-          "name": "owner",
-          "writable": true,
-          "signer": true
-        }
-      ],
-      "args": [
-        {
-          "name": "option",
-          "type": "u8"
-        }
-      ]
-    },
-    {
       "name": "createMarket",
       "docs": [
-        "Anyone: open a market, paying the creation fee (split like the protocol fee)."
+        "Open a market. Anyone pays the creation fee (split like the protocol fee) and earns the creator fees. With",
+        "`p.protocol`, the resolver or admin opens it free and its creator fees go to the treasury."
       ],
       "discriminator": [
         103,
@@ -594,86 +434,6 @@ export type PfwaMarkets = {
       ]
     },
     {
-      "name": "createRelayerMarket",
-      "docs": [
-        "Resolver or admin: open a market with no creation fee. Its creator fees go to the treasury."
-      ],
-      "discriminator": [
-        109,
-        22,
-        145,
-        195,
-        137,
-        133,
-        9,
-        196
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "config.market_count",
-                "account": "config"
-              }
-            ]
-          }
-        },
-        {
-          "name": "signer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "systemProgram",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "p",
-          "type": {
-            "defined": {
-              "name": "marketParams"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "dispute",
       "docs": [
         "Anyone: dispute a proposal within the dispute window by posting the bond. The admin then settles the market."
@@ -739,71 +499,6 @@ export type PfwaMarkets = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": []
-    },
-    {
-      "name": "finalize",
-      "docs": [
-        "Anyone: settle a market on its proposed outcome once the dispute window has passed with no dispute."
-      ],
-      "discriminator": [
-        171,
-        61,
-        218,
-        56,
-        127,
-        115,
-        12,
-        217
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "treasury",
-          "writable": true
         }
       ],
       "args": []
@@ -894,76 +589,6 @@ export type PfwaMarkets = {
               "name": "configParams"
             }
           }
-        }
-      ]
-    },
-    {
-      "name": "lowerCreatorFee",
-      "docs": [
-        "Creator or admin: lower a market's creator fee. It can never go up."
-      ],
-      "discriminator": [
-        42,
-        59,
-        119,
-        113,
-        82,
-        107,
-        20,
-        214
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "signer",
-          "signer": true
-        }
-      ],
-      "args": [
-        {
-          "name": "newFeeBps",
-          "type": "u16"
         }
       ]
     },
@@ -1146,19 +771,20 @@ export type PfwaMarkets = {
       ]
     },
     {
-      "name": "setMarketPaused",
+      "name": "setMarket",
       "docs": [
-        "Admin: pause or resume trading on a market."
+        "Creator or admin: lower a market's creator fee (it can never go up). Only the admin can pause or resume",
+        "trading on it."
       ],
       "discriminator": [
-        233,
-        31,
-        161,
-        248,
-        178,
-        111,
-        102,
-        65
+        24,
+        133,
+        119,
+        187,
+        28,
+        115,
+        163,
+        81
       ],
       "accounts": [
         {
@@ -1210,26 +836,34 @@ export type PfwaMarkets = {
       ],
       "args": [
         {
+          "name": "creatorFeeBps",
+          "type": "u16"
+        },
+        {
           "name": "paused",
           "type": "bool"
         }
       ]
     },
     {
-      "name": "settleDispute",
+      "name": "settle",
       "docs": [
-        "Admin: settle a disputed market. The bond goes back to the disputer if the outcome changed, otherwise to the",
-        "treasury."
+        "Settle a market, whichever way applies to where it stands:",
+        "- proposed, and the dispute window has passed with no dispute: anyone settles it on the proposed outcome;",
+        "- disputed: the admin settles it on `outcome`. The bond goes back to the disputer if the outcome changed,",
+        "otherwise to the treasury;",
+        "- nobody settled it in time (no proposal by its end plus the timeout, or a dispute the admin left unsettled",
+        "that long): anyone voids it, everyone is refunded, and a dispute bond goes back to the disputer."
       ],
       "discriminator": [
-        155,
-        147,
-        5,
-        44,
-        20,
-        204,
-        146,
-        43
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
       ],
       "accounts": [
         {
@@ -1277,7 +911,7 @@ export type PfwaMarkets = {
         {
           "name": "signer",
           "docs": [
-            "The admin for `settle_dispute`; anyone for `void_unresolved`."
+            "Anyone; settling a dispute needs the admin."
           ],
           "signer": true
         },
@@ -1300,8 +934,9 @@ export type PfwaMarkets = {
     {
       "name": "updateConfig",
       "docs": [
-        "Admin: change settings. Fields left as None stay as they are. New values apply to markets opened afterwards;",
-        "a market keeps the curve and fees it was opened with. `max_pot` applies to every open market."
+        "Admin: replace the settings. New values apply to markets opened afterwards; a market keeps the curve and fees",
+        "it was opened with. `max_pot` applies to every open market. `new_admin` hands the admin role over (the default",
+        "address keeps the current admin)."
       ],
       "discriminator": [
         29,
@@ -1343,91 +978,22 @@ export type PfwaMarkets = {
       ],
       "args": [
         {
-          "name": "u",
+          "name": "p",
           "type": {
             "defined": {
-              "name": "configUpdate"
+              "name": "configParams"
             }
           }
+        },
+        {
+          "name": "creationPaused",
+          "type": "bool"
+        },
+        {
+          "name": "newAdmin",
+          "type": "pubkey"
         }
       ]
-    },
-    {
-      "name": "voidUnresolved",
-      "docs": [
-        "Anyone: void a market nobody settled in time (no proposal by its end plus the timeout, or a dispute the admin",
-        "left unsettled that long). Everyone is refunded; a dispute bond goes back to the disputer."
-      ],
-      "discriminator": [
-        95,
-        201,
-        174,
-        93,
-        172,
-        84,
-        95,
-        71
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "signer",
-          "docs": [
-            "The admin for `settle_dispute`; anyone for `void_unresolved`."
-          ],
-          "signer": true
-        },
-        {
-          "name": "disputer",
-          "writable": true
-        },
-        {
-          "name": "treasury",
-          "writable": true
-        }
-      ],
-      "args": []
     }
   ],
   "accounts": [
@@ -2127,157 +1693,6 @@ export type PfwaMarkets = {
       }
     },
     {
-      "name": "configUpdate",
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "newAdmin",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "resolver",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "treasury",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "creationFee",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "protocolFeeBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "maxCreatorFeeBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "protocolTreasuryBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sellTaxBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sellPotBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sellProtocolBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sellCreatorBps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "basePrice",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "doublingShares",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "maxPot",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "disputeWindow",
-            "type": {
-              "option": "i64"
-            }
-          },
-          {
-            "name": "disputeBond",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "resolveTimeout",
-            "type": {
-              "option": "i64"
-            }
-          },
-          {
-            "name": "maxDailyMarkets",
-            "type": {
-              "option": "u32"
-            }
-          },
-          {
-            "name": "creationPaused",
-            "type": {
-              "option": "bool"
-            }
-          },
-          {
-            "name": "relayProgram",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "relayConfig",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "relayVault",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "relayDepositDiscriminator",
-            "type": {
-              "option": {
-                "array": [
-                  "u8",
-                  8
-                ]
-              }
-            }
-          }
-        ]
-      }
-    },
-    {
       "name": "creatorFeesClaimed",
       "type": {
         "kind": "struct",
@@ -2591,6 +2006,13 @@ export type PfwaMarkets = {
               "10,000 Strong, 5,000 Balanced, 0 None (a buyer is promised only their cost back)."
             ],
             "type": "u16"
+          },
+          {
+            "name": "protocol",
+            "docs": [
+              "A protocol market: opened free by the resolver or admin, its creator fees go to the treasury."
+            ],
+            "type": "bool"
           }
         ]
       }

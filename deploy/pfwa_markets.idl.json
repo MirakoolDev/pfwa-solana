@@ -10,7 +10,9 @@
     {
       "name": "buy",
       "docs": [
-        "Buy exactly `shares` raw units (1 share = 1,000,000) of an option, paying at most `max_lamports` in total."
+        "Buy an option. With `exact_in`, spend at most `amount` lamports (fees included) for at least `limit` raw",
+        "shares; only what the shares cost is taken (for pay-from-any-chain, where the amount is what arrived).",
+        "Otherwise buy exactly `amount` raw shares (1 share = 1,000,000) for at most `limit` lamports in total."
       ],
       "discriminator": [
         102,
@@ -109,124 +111,16 @@
           "type": "u8"
         },
         {
-          "name": "shares",
+          "name": "amount",
           "type": "u64"
         },
         {
-          "name": "max_lamports",
-          "type": "u64"
-        }
-      ]
-    },
-    {
-      "name": "buy_exact_in",
-      "docs": [
-        "Spend at most `lamports` (fees included) on an option, for at least `min_shares`. Only what the shares cost",
-        "is taken. For pay-from-any-chain, where the amount to spend is what arrived."
-      ],
-      "discriminator": [
-        250,
-        234,
-        13,
-        123,
-        213,
-        156,
-        19,
-        236
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "Market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "position",
-          "writable": true
-        },
-        {
-          "name": "buyer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "treasury",
-          "writable": true
-        },
-        {
-          "name": "buyback_vault",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  98,
-                  117,
-                  121,
-                  98,
-                  97,
-                  99,
-                  107
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "option",
-          "type": "u8"
-        },
-        {
-          "name": "lamports",
+          "name": "limit",
           "type": "u64"
         },
         {
-          "name": "min_shares",
-          "type": "u64"
+          "name": "exact_in",
+          "type": "bool"
         }
       ]
     },
@@ -324,9 +218,10 @@
     {
       "name": "claim",
       "docs": [
-        "Collect a position after settlement and close it (its rent comes back too). A winning position gets its promise",
-        "plus its share of the pot beyond every promise; on a void market every position gets back its share of the",
-        "pot by what it paid in; a losing position just closes."
+        "Collect a position and close it (its rent comes back too). After settlement, a winning position gets its",
+        "promise plus its share of the pot beyond every promise; on a void market every position gets back its share",
+        "of the pot by what it paid in; a losing position just closes. Before settlement, only an empty position",
+        "(everything sold) can be closed."
       ],
       "discriminator": [
         62,
@@ -428,65 +323,10 @@
       "args": []
     },
     {
-      "name": "close_position",
-      "docs": [
-        "Close an empty position (everything sold) to get its rent back."
-      ],
-      "discriminator": [
-        123,
-        134,
-        81,
-        0,
-        49,
-        68,
-        98,
-        98
-      ],
-      "accounts": [
-        {
-          "name": "market",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "Market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "position",
-          "writable": true
-        },
-        {
-          "name": "owner",
-          "writable": true,
-          "signer": true
-        }
-      ],
-      "args": [
-        {
-          "name": "_option",
-          "type": "u8"
-        }
-      ]
-    },
-    {
       "name": "create_market",
       "docs": [
-        "Anyone: open a market, paying the creation fee (split like the protocol fee)."
+        "Open a market. Anyone pays the creation fee (split like the protocol fee) and earns the creator fees. With",
+        "`p.protocol`, the resolver or admin opens it free and its creator fees go to the treasury."
       ],
       "discriminator": [
         103,
@@ -588,86 +428,6 @@
       ]
     },
     {
-      "name": "create_relayer_market",
-      "docs": [
-        "Resolver or admin: open a market with no creation fee. Its creator fees go to the treasury."
-      ],
-      "discriminator": [
-        109,
-        22,
-        145,
-        195,
-        137,
-        133,
-        9,
-        196
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "config.market_count",
-                "account": "Config"
-              }
-            ]
-          }
-        },
-        {
-          "name": "signer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "p",
-          "type": {
-            "defined": {
-              "name": "MarketParams"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "dispute",
       "docs": [
         "Anyone: dispute a proposal within the dispute window by posting the bond. The admin then settles the market."
@@ -733,71 +493,6 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": []
-    },
-    {
-      "name": "finalize",
-      "docs": [
-        "Anyone: settle a market on its proposed outcome once the dispute window has passed with no dispute."
-      ],
-      "discriminator": [
-        171,
-        61,
-        218,
-        56,
-        127,
-        115,
-        12,
-        217
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "Market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "treasury",
-          "writable": true
         }
       ],
       "args": []
@@ -888,76 +583,6 @@
               "name": "ConfigParams"
             }
           }
-        }
-      ]
-    },
-    {
-      "name": "lower_creator_fee",
-      "docs": [
-        "Creator or admin: lower a market's creator fee. It can never go up."
-      ],
-      "discriminator": [
-        42,
-        59,
-        119,
-        113,
-        82,
-        107,
-        20,
-        214
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "Market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "signer",
-          "signer": true
-        }
-      ],
-      "args": [
-        {
-          "name": "new_fee_bps",
-          "type": "u16"
         }
       ]
     },
@@ -1140,19 +765,20 @@
       ]
     },
     {
-      "name": "set_market_paused",
+      "name": "set_market",
       "docs": [
-        "Admin: pause or resume trading on a market."
+        "Creator or admin: lower a market's creator fee (it can never go up). Only the admin can pause or resume",
+        "trading on it."
       ],
       "discriminator": [
-        233,
-        31,
-        161,
-        248,
-        178,
-        111,
-        102,
-        65
+        24,
+        133,
+        119,
+        187,
+        28,
+        115,
+        163,
+        81
       ],
       "accounts": [
         {
@@ -1204,26 +830,34 @@
       ],
       "args": [
         {
+          "name": "creator_fee_bps",
+          "type": "u16"
+        },
+        {
           "name": "paused",
           "type": "bool"
         }
       ]
     },
     {
-      "name": "settle_dispute",
+      "name": "settle",
       "docs": [
-        "Admin: settle a disputed market. The bond goes back to the disputer if the outcome changed, otherwise to the",
-        "treasury."
+        "Settle a market, whichever way applies to where it stands:",
+        "- proposed, and the dispute window has passed with no dispute: anyone settles it on the proposed outcome;",
+        "- disputed: the admin settles it on `outcome`. The bond goes back to the disputer if the outcome changed,",
+        "otherwise to the treasury;",
+        "- nobody settled it in time (no proposal by its end plus the timeout, or a dispute the admin left unsettled",
+        "that long): anyone voids it, everyone is refunded, and a dispute bond goes back to the disputer."
       ],
       "discriminator": [
-        155,
-        147,
-        5,
-        44,
-        20,
-        204,
-        146,
-        43
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
       ],
       "accounts": [
         {
@@ -1271,7 +905,7 @@
         {
           "name": "signer",
           "docs": [
-            "The admin for `settle_dispute`; anyone for `void_unresolved`."
+            "Anyone; settling a dispute needs the admin."
           ],
           "signer": true
         },
@@ -1294,8 +928,9 @@
     {
       "name": "update_config",
       "docs": [
-        "Admin: change settings. Fields left as None stay as they are. New values apply to markets opened afterwards;",
-        "a market keeps the curve and fees it was opened with. `max_pot` applies to every open market."
+        "Admin: replace the settings. New values apply to markets opened afterwards; a market keeps the curve and fees",
+        "it was opened with. `max_pot` applies to every open market. `new_admin` hands the admin role over (the default",
+        "address keeps the current admin)."
       ],
       "discriminator": [
         29,
@@ -1337,91 +972,22 @@
       ],
       "args": [
         {
-          "name": "u",
+          "name": "p",
           "type": {
             "defined": {
-              "name": "ConfigUpdate"
+              "name": "ConfigParams"
             }
           }
+        },
+        {
+          "name": "creation_paused",
+          "type": "bool"
+        },
+        {
+          "name": "new_admin",
+          "type": "pubkey"
         }
       ]
-    },
-    {
-      "name": "void_unresolved",
-      "docs": [
-        "Anyone: void a market nobody settled in time (no proposal by its end plus the timeout, or a dispute the admin",
-        "left unsettled that long). Everyone is refunded; a dispute bond goes back to the disputer."
-      ],
-      "discriminator": [
-        95,
-        201,
-        174,
-        93,
-        172,
-        84,
-        95,
-        71
-      ],
-      "accounts": [
-        {
-          "name": "config",
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "name": "market",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  109,
-                  97,
-                  114,
-                  107,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "market.id",
-                "account": "Market"
-              }
-            ]
-          }
-        },
-        {
-          "name": "signer",
-          "docs": [
-            "The admin for `settle_dispute`; anyone for `void_unresolved`."
-          ],
-          "signer": true
-        },
-        {
-          "name": "disputer",
-          "writable": true
-        },
-        {
-          "name": "treasury",
-          "writable": true
-        }
-      ],
-      "args": []
     }
   ],
   "accounts": [
@@ -2121,157 +1687,6 @@
       }
     },
     {
-      "name": "ConfigUpdate",
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "new_admin",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "resolver",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "treasury",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "creation_fee",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "protocol_fee_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "max_creator_fee_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "protocol_treasury_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sell_tax_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sell_pot_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sell_protocol_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "sell_creator_bps",
-            "type": {
-              "option": "u16"
-            }
-          },
-          {
-            "name": "base_price",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "doubling_shares",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "max_pot",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "dispute_window",
-            "type": {
-              "option": "i64"
-            }
-          },
-          {
-            "name": "dispute_bond",
-            "type": {
-              "option": "u64"
-            }
-          },
-          {
-            "name": "resolve_timeout",
-            "type": {
-              "option": "i64"
-            }
-          },
-          {
-            "name": "max_daily_markets",
-            "type": {
-              "option": "u32"
-            }
-          },
-          {
-            "name": "creation_paused",
-            "type": {
-              "option": "bool"
-            }
-          },
-          {
-            "name": "relay_program",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "relay_config",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "relay_vault",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "relay_deposit_discriminator",
-            "type": {
-              "option": {
-                "array": [
-                  "u8",
-                  8
-                ]
-              }
-            }
-          }
-        ]
-      }
-    },
-    {
       "name": "CreatorFeesClaimed",
       "type": {
         "kind": "struct",
@@ -2585,6 +2000,13 @@
               "10,000 Strong, 5,000 Balanced, 0 None (a buyer is promised only their cost back)."
             ],
             "type": "u16"
+          },
+          {
+            "name": "protocol",
+            "docs": [
+              "A protocol market: opened free by the resolver or admin, its creator fees go to the treasury."
+            ],
+            "type": "bool"
           }
         ]
       }

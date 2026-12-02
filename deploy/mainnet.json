@@ -1,0 +1,23 @@
+{
+  "admin": "F3dmsCL5jiNwBbQiPJ2bJhptwovrQpNgLBFKqx7xcRZW",
+  "treasury": "F3dmsCL5jiNwBbQiPJ2bJhptwovrQpNgLBFKqx7xcRZW",
+  "creationFee": 20000000,
+  "protocolFeeBps": 50,
+  "maxCreatorFeeBps": 200,
+  "protocolTreasuryBps": 5000,
+  "sellTaxBps": 1000,
+  "sellPotBps": 7000,
+  "sellProtocolBps": 2000,
+  "sellCreatorBps": 1000,
+  "basePrice": 1000,
+  "doublingShares": "166666666666",
+  "maxPot": 10000000000,
+  "disputeWindow": 7200,
+  "disputeBond": 1000000000,
+  "resolveTimeout": 604800,
+  "maxDailyMarkets": 100,
+  "relayProgram": "99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2",
+  "relayConfig": "Dodg2HifwU8rmaVVyMyUZDGTRbqAJTyVYxXPwcbNpBKc",
+  "relayVault": "7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ",
+  "relayDepositDiscriminator": [13, 158, 13, 223, 95, 213, 28, 6]
+}

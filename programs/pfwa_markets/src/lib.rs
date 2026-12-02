@@ -43,6 +43,7 @@ pub const CONFIG_SEED: &[u8] = b"config";
 pub const MARKET_SEED: &[u8] = b"market";
 pub const POSITION_SEED: &[u8] = b"position";
 pub const VAULT_SEED: &[u8] = b"buyback";
+pub const PENDING_ADMIN_SEED: &[u8] = b"pending_admin";
 
 /// Market status.
 pub const OPEN: u8 = 0;
@@ -55,22 +56,24 @@ pub const VOIDED: u8 = 4;
 pub mod pfwa_markets {
     use super::*;
 
-    /// One-time setup. The signer becomes the admin and funds the buyback vault's rent.
-    pub fn initialize(ctx: Context<Initialize>, p: ConfigParams) -> Result<()> {
+    /// One-time setup by the wallet that controls program updates. `admin` becomes the admin; the signer funds the
+    /// buyback vault's rent.
+    pub fn initialize(ctx: Context<Initialize>, p: ConfigParams, admin: Pubkey) -> Result<()> {
         p.validate()?;
+        require!(admin != Pubkey::default(), PfwaError::ZeroAddress);
         let rent = Rent::get()?.minimum_balance(0);
         let vault = &ctx.accounts.buyback_vault;
         if vault.lamports() < rent {
             system_program::transfer(
                 CpiContext::new(
                     ctx.accounts.system_program.to_account_info(),
-                    system_program::Transfer { from: ctx.accounts.admin.to_account_info(), to: vault.to_account_info() },
+                    system_program::Transfer { from: ctx.accounts.authority.to_account_info(), to: vault.to_account_info() },
                 ),
                 rent - vault.lamports(),
             )?;
         }
         let c = &mut ctx.accounts.config;
-        c.admin = ctx.accounts.admin.key();
+        c.admin = admin;
         c.vault_bump = ctx.bumps.buyback_vault;
         c.bump = ctx.bumps.config;
         c.apply(&p);
@@ -82,15 +85,31 @@ pub mod pfwa_markets {
     }
 
     /// Admin: replace the settings. New values apply to markets opened afterwards; a market keeps the curve and fees
-    /// it was opened with. `max_pot` applies to every open market. `new_admin` hands the admin role over (the default
-    /// address keeps the current admin).
-    pub fn update_config(ctx: Context<AdminOnly>, p: ConfigParams, creation_paused: bool, new_admin: Pubkey) -> Result<()> {
+    /// it was opened with. `max_pot` applies to every open market.
+    pub fn update_config(ctx: Context<AdminOnly>, p: ConfigParams, creation_paused: bool) -> Result<()> {
         p.validate()?;
         let c = &mut ctx.accounts.config;
         c.apply(&p);
         c.creation_paused = creation_paused;
-        if new_admin != Pubkey::default() {
-            c.admin = new_admin;
+        Ok(())
+    }
+
+    /// Admin, step one of handing the admin role over: name the next admin. Nothing changes until they accept.
+    pub fn propose_admin(ctx: Context<ProposeAdmin>, new_admin: Pubkey) -> Result<()> {
+        require!(new_admin != Pubkey::default(), PfwaError::ZeroAddress);
+        ctx.accounts.pending.new_admin = new_admin;
+        ctx.accounts.pending.bump = ctx.bumps.pending;
+        Ok(())
+    }
+
+    /// Step two: the named wallet signs to become the admin. The current admin can sign instead to cancel.
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        let signer = ctx.accounts.signer.key();
+        let c = &mut ctx.accounts.config;
+        if signer == ctx.accounts.pending.new_admin {
+            c.admin = signer;
+        } else {
+            require!(signer == c.admin, PfwaError::NotAdmin);
         }
         Ok(())
     }
@@ -546,6 +565,14 @@ fn move_lamports(from: &AccountInfo, to: &AccountInfo, amount: u64) -> Result<()
 // State
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// The next admin, named by the current admin and waiting to accept.
+#[account]
+#[derive(InitSpace)]
+pub struct PendingAdmin {
+    pub new_admin: Pubkey,
+    pub bump: u8,
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct Config {
@@ -774,17 +801,17 @@ impl ConfigParams {
 
 #[derive(Accounts)]
 pub struct Initialize<'info> {
-    #[account(init, payer = admin, space = 8 + Config::INIT_SPACE, seeds = [CONFIG_SEED], bump)]
+    #[account(init, payer = authority, space = 8 + Config::INIT_SPACE, seeds = [CONFIG_SEED], bump)]
     pub config: Account<'info, Config>,
     /// The $PFWA buyback vault: a system account only this program can sign for.
     #[account(mut, seeds = [VAULT_SEED], bump)]
     pub buyback_vault: SystemAccount<'info>,
     /// Only the wallet that controls program updates can set the program up, so nobody can claim it first.
     #[account(mut)]
-    pub admin: Signer<'info>,
+    pub authority: Signer<'info>,
     #[account(constraint = program.programdata_address()? == Some(program_data.key()) @ PfwaError::NotUpgradeAuthority)]
     pub program: Program<'info, crate::program::PfwaMarkets>,
-    #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()) @ PfwaError::NotUpgradeAuthority)]
+    #[account(constraint = program_data.upgrade_authority_address == Some(authority.key()) @ PfwaError::NotUpgradeAuthority)]
     pub program_data: Account<'info, ProgramData>,
     pub system_program: Program<'info, System>,
 }
@@ -794,6 +821,29 @@ pub struct AdminOnly<'info> {
     #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ PfwaError::NotAdmin)]
     pub config: Account<'info, Config>,
     pub admin: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct ProposeAdmin<'info> {
+    #[account(seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ PfwaError::NotAdmin)]
+    pub config: Account<'info, Config>,
+    /// Holds the named next admin until they accept (or the admin cancels). One at a time.
+    #[account(init, payer = admin, space = 8 + PendingAdmin::INIT_SPACE, seeds = [PENDING_ADMIN_SEED], bump)]
+    pub pending: Account<'info, PendingAdmin>,
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct AcceptAdmin<'info> {
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, Config>,
+    #[account(mut, seeds = [PENDING_ADMIN_SEED], bump = pending.bump, close = signer)]
+    pub pending: Account<'info, PendingAdmin>,
+    /// The named next admin (accepts), or the current admin (cancels). Gets the record's rent back.
+    #[account(mut)]
+    pub signer: Signer<'info>,
 }
 
 #[derive(Accounts)]

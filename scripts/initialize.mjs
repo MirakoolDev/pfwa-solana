@@ -1,5 +1,5 @@
 // Sets the program up right after a deploy, while the deployer still controls program updates:
-// initialize with the settings file, then hand the admin role to the settings' admin.
+// initialize with the settings file; the settings' admin becomes the admin.
 // Usage: node scripts/initialize.mjs <rpc url> <deployer keypair file> <settings file>   (RESOLVER_ADDRESS in the env)
 import anchor from "@coral-xyz/anchor";
 import { readFileSync } from "node:fs";
@@ -49,15 +49,10 @@ if (await provider.connection.getAccountInfo(config)) {
   console.log("Already initialized; leaving the settings as they are.");
 } else {
   const sig = await program.methods
-    .initialize(params)
-    .accountsPartial({ config, buybackVault: pda("buyback"), admin: deployer.publicKey, program: id, programData })
+    .initialize(params, new PublicKey(s.admin))
+    .accountsPartial({ config, buybackVault: pda("buyback"), authority: deployer.publicKey, program: id, programData })
     .rpc();
   console.log("initialize", sig);
 }
 
-const c = await program.account.config.fetch(config);
-if (c.admin.equals(deployer.publicKey) && s.admin !== deployer.publicKey.toBase58()) {
-  const sig = await program.methods.updateConfig(params, false, new PublicKey(s.admin)).accountsPartial({ config, admin: deployer.publicKey }).rpc();
-  console.log("admin handed to", s.admin, sig);
-}
 console.log("program", id.toBase58(), "config", config.toBase58(), "admin", (await program.account.config.fetch(config)).admin.toBase58());

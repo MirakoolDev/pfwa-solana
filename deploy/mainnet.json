@@ -13,7 +13,7 @@
   "doublingShares": "166666666666",
   "maxPot": 10000000000,
   "disputeWindow": 7200,
-  "disputeBond": 1000000000,
+  "disputeBond": 2000000000,
   "resolveTimeout": 604800,
   "maxDailyMarkets": 100,
   "relayProgram": "99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2",

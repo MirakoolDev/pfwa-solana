@@ -58,7 +58,7 @@ describe("pfwa_markets", () => {
     relayDepositDiscriminator: [0x0d, 0x9e, 0x0d, 0xdf, 0x5f, 0xd5, 0x1c, 0x06],
   };
   const update = (u: Record<string, unknown>) =>
-    program.methods.updateConfig({ ...params, ...u } as any, false, PublicKey.default).accountsPartial({ config, admin: admin.publicKey }).rpc();
+    program.methods.updateConfig({ ...params, ...u } as any, false).accountsPartial({ config, admin: admin.publicKey }).rpc();
 
   const airdrop = async (to: PublicKey, sol: number) => {
     const sig = await conn.requestAirdrop(to, sol * SOL);
@@ -114,7 +114,7 @@ describe("pfwa_markets", () => {
 
   it("only the upgrade authority can initialize; it refuses a sell tax at or below the buy fees", async () => {
     const init = (who: PublicKey) =>
-      program.methods.initialize(params).accountsPartial({ config, buybackVault: vault, admin: who, program: program.programId, programData });
+      program.methods.initialize(params, admin.publicKey).accountsPartial({ config, buybackVault: vault, authority: who, program: program.programId, programData });
     await fails(init(alice.publicKey).signers([alice]).rpc(), "NotUpgradeAuthority");
     await init(admin.publicKey).rpc();
     const c = await program.account.config.fetch(config);
@@ -273,5 +273,27 @@ describe("pfwa_markets", () => {
         .rpc(),
       "WrongRelay",
     );
+  });
+
+  it("hands the admin role over in two steps, and the admin can cancel", async () => {
+    const pending = PublicKey.findProgramAddressSync([Buffer.from("pending_admin")], program.programId)[0];
+    const propose = (by: Keypair | null, to: PublicKey) =>
+      program.methods.proposeAdmin(to).accountsPartial({ config, pending, admin: by ? by.publicKey : admin.publicKey }).signers(by ? [by] : []).rpc();
+    const accept = (by: Keypair | null) =>
+      program.methods.acceptAdmin().accountsPartial({ config, pending, signer: by ? by.publicKey : admin.publicKey }).signers(by ? [by] : []).rpc();
+    const adminNow = async () => (await program.account.config.fetch(config)).admin.toBase58();
+    await fails(propose(alice, bob.publicKey), "NotAdmin");
+    await propose(null, bob.publicKey);
+    expect(await adminNow()).to.eq(admin.publicKey.toBase58());
+    await fails(accept(alice), "NotAdmin");
+    await accept(bob);
+    expect(await adminNow()).to.eq(bob.publicKey.toBase58());
+    await propose(bob, admin.publicKey);
+    await accept(null);
+    expect(await adminNow()).to.eq(admin.publicKey.toBase58());
+    await propose(null, bob.publicKey);
+    await accept(null); // the admin cancels
+    expect(await adminNow()).to.eq(admin.publicKey.toBase58());
+    expect(await conn.getAccountInfo(pending, "confirmed")).to.eq(null);
   });
 });

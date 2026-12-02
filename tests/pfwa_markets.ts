@@ -57,15 +57,8 @@ describe("pfwa_markets", () => {
     relayVault: Keypair.generate().publicKey,
     relayDepositDiscriminator: [0x0d, 0x9e, 0x0d, 0xdf, 0x5f, 0xd5, 0x1c, 0x06],
   };
-  const noChange = {
-    newAdmin: null, resolver: null, treasury: null, creationFee: null, protocolFeeBps: null, maxCreatorFeeBps: null,
-    protocolTreasuryBps: null, sellTaxBps: null, sellPotBps: null, sellProtocolBps: null, sellCreatorBps: null,
-    basePrice: null, doublingShares: null, maxPot: null, disputeWindow: null, disputeBond: null, resolveTimeout: null,
-    maxDailyMarkets: null, creationPaused: null, relayProgram: null, relayConfig: null, relayVault: null,
-    relayDepositDiscriminator: null,
-  };
-  const update = (u: Partial<typeof noChange> | Record<string, unknown>) =>
-    program.methods.updateConfig({ ...noChange, ...u } as any).accountsPartial({ config, admin: admin.publicKey }).rpc();
+  const update = (u: Record<string, unknown>) =>
+    program.methods.updateConfig({ ...params, ...u } as any, false, PublicKey.default).accountsPartial({ config, admin: admin.publicKey }).rpc();
 
   const airdrop = async (to: PublicKey, sol: number) => {
     const sig = await conn.requestAirdrop(to, sol * SOL);
@@ -91,14 +84,14 @@ describe("pfwa_markets", () => {
     const market = marketPda(id);
     const expirationTime = (await chainTime()) + expiresIn;
     await program.methods
-      .createMarket({ name: `Test market ${id}`, optionNames: ["Yes", "No"], expirationTime: new BN(expirationTime), marketType: 0, curve: BALANCED, creatorFeeBps: 100, promiseBps })
+      .createMarket({ name: `Test market ${id}`, optionNames: ["Yes", "No"], expirationTime: new BN(expirationTime), marketType: 0, curve: BALANCED, creatorFeeBps: 100, promiseBps, protocol: false })
       .accountsPartial({ config, market, creator: admin.publicKey, treasury: treasury.publicKey, buybackVault: vault })
       .rpc();
     return { market, expirationTime };
   };
   const buyIn = (market: PublicKey, who: Keypair, option: number, lamports: number) =>
     program.methods
-      .buyExactIn(option, new BN(lamports), new BN(1))
+      .buy(option, new BN(lamports), new BN(1), true)
       .accountsPartial({ config, market, position: positionPda(market, who.publicKey, option), buyer: who.publicKey, treasury: treasury.publicKey, buybackVault: vault })
       .signers([who])
       .rpc();
@@ -110,7 +103,7 @@ describe("pfwa_markets", () => {
       .rpc();
   const voidLate = (market: PublicKey) =>
     program.methods
-      .voidUnresolved()
+      .settle(0)
       .accountsPartial({ config, market, signer: alice.publicKey, disputer: alice.publicKey, treasury: treasury.publicKey })
       .signers([alice])
       .rpc();
@@ -197,11 +190,11 @@ describe("pfwa_markets", () => {
     await program.methods.dispute().accountsPartial({ config, market: m0, disputer: alice.publicKey }).signers([alice]).rpc();
     const settle = (signer: Keypair | null) =>
       program.methods
-        .settleDispute(0)
+        .settle(0)
         .accountsPartial({ config, market: m0, signer: signer ? signer.publicKey : admin.publicKey, disputer: alice.publicKey, treasury: treasury.publicKey })
         .signers(signer ? [signer] : [])
         .rpc();
-    await fails(settle(bob), "NotAdmin");
+    await fails(settle(bob), "NotTimedOut"); // only the admin can pick the outcome of a dispute
     const a0 = await bal(alice.publicKey);
     await settle(null);
     expect((await bal(alice.publicKey)) - a0).to.eq(1 * SOL);
@@ -252,10 +245,10 @@ describe("pfwa_markets", () => {
     await buyIn(market, alice, 0, 0.2 * SOL);
     await waitUntil(expirationTime + 1);
     await program.methods.propose(0).accountsPartial({ config, market, signer: admin.publicKey }).rpc();
-    await fails(program.methods.finalize().accountsPartial({ config, market, treasury: treasury.publicKey }).rpc(), "DisputeWindowOpen");
+    await fails(program.methods.settle(0).accountsPartial({ config, market, signer: admin.publicKey, disputer: admin.publicKey, treasury: treasury.publicKey }).rpc(), "DisputeWindowOpen");
     const m = await program.account.market.fetch(market);
     await waitUntil(m.proposedAt.toNumber() + params.disputeWindow.toNumber() + 1);
-    await program.methods.finalize().accountsPartial({ config, market, treasury: treasury.publicKey }).rpc();
+    await program.methods.settle(0).accountsPartial({ config, market, signer: admin.publicKey, disputer: admin.publicKey, treasury: treasury.publicKey }).rpc();
     expect((await program.account.market.fetch(market)).status).to.eq(3);
     await claim(market, alice, 0);
   });
@@ -266,7 +259,7 @@ describe("pfwa_markets", () => {
     await program.methods.propose(INVALID).accountsPartial({ config, market, signer: resolver.publicKey }).signers([resolver]).rpc();
     const m = await program.account.market.fetch(market);
     await waitUntil(m.proposedAt.toNumber() + params.disputeWindow.toNumber() + 1);
-    await program.methods.finalize().accountsPartial({ config, market, treasury: treasury.publicKey }).rpc();
+    await program.methods.settle(0).accountsPartial({ config, market, signer: admin.publicKey, disputer: admin.publicKey, treasury: treasury.publicKey }).rpc();
     expect((await program.account.market.fetch(market)).status).to.eq(4);
     await claim(market, alice, 0);
   });

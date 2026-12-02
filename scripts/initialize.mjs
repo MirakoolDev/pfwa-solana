@@ -57,10 +57,7 @@ if (await provider.connection.getAccountInfo(config)) {
 
 const c = await program.account.config.fetch(config);
 if (c.admin.equals(deployer.publicKey) && s.admin !== deployer.publicKey.toBase58()) {
-  const none = Object.fromEntries(
-    ["resolver", "treasury", "creationFee", "protocolFeeBps", "maxCreatorFeeBps", "protocolTreasuryBps", "sellTaxBps", "sellPotBps", "sellProtocolBps", "sellCreatorBps", "basePrice", "doublingShares", "maxPot", "disputeWindow", "disputeBond", "resolveTimeout", "maxDailyMarkets", "creationPaused", "relayProgram", "relayConfig", "relayVault", "relayDepositDiscriminator"].map((k) => [k, null]),
-  );
-  const sig = await program.methods.updateConfig({ ...none, newAdmin: new PublicKey(s.admin) }).accountsPartial({ config, admin: deployer.publicKey }).rpc();
+  const sig = await program.methods.updateConfig(params, false, new PublicKey(s.admin)).accountsPartial({ config, admin: deployer.publicKey }).rpc();
   console.log("admin handed to", s.admin, sig);
 }
 console.log("program", id.toBase58(), "config", config.toBase58(), "admin", (await program.account.config.fetch(config)).admin.toBase58());

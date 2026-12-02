@@ -1,6 +1,6 @@
 # PFWA markets on Solana
 
-PFWA's bonding curve prediction markets as one Anchor program. It's the Solana version of PFWA's markets on Robinhood Chain ([pfwa-contracts](https://github.com/MirakoolDev/pfwa-contracts)), redesigned. Not deployed yet.
+PFWA's bonding curve prediction markets as one Anchor program. It's the Solana version of PFWA's markets on Robinhood Chain ([pfwa-contracts](https://github.com/MirakoolDev/pfwa-contracts)), redesigned. Live on Solana devnet at `12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5`; not on mainnet yet.
 
 ## How it works
 
@@ -23,9 +23,9 @@ PFWA's bonding curve prediction markets as one Anchor program. It's the Solana v
 - **Resolution.**
   - The resolver can propose an outcome at any time; the creator once the market has ended. Trading stops.
   - Anyone can dispute within the dispute window by posting a bond, and the admin settles it. The bond comes back if the outcome changes.
-  - With no dispute, anyone can finalize after the window.
+  - With no dispute, anyone can settle the market with `settle` after the window.
   - An outcome can be Invalid, which refunds everyone by what they paid in. So does a winning option nobody holds.
-  - A market nobody settles in time can be voided by anyone.
+  - A market nobody settles in time can be voided by anyone, with the same `settle`.
 - **$PFWA buyback.** The resolver sends the buyback vault's SOL through [Relay](https://relay.link) to buy $PFWA on Robinhood Chain. The program builds the deposit itself and only pays Relay accounts named in the config. The exact amount must leave the vault.
 - **Limits.** A market's pot can be capped, and the number of markets opened per day too.
 

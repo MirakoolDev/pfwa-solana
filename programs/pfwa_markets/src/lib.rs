@@ -26,7 +26,7 @@ use anchor_lang::system_program;
 
 pub mod curve;
 
-declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+declare_id!("12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5");
 
 pub const MAX_OPTIONS: usize = 10;
 pub const MAX_NAME_LEN: usize = 200;
@@ -81,81 +81,56 @@ pub mod pfwa_markets {
         Ok(())
     }
 
-    /// Admin: change settings. Fields left as None stay as they are. New values apply to markets opened afterwards;
-    /// a market keeps the curve and fees it was opened with. `max_pot` applies to every open market.
-    pub fn update_config(ctx: Context<AdminOnly>, u: ConfigUpdate) -> Result<()> {
-        let c = &mut ctx.accounts.config;
-        let mut p = c.params();
-        if let Some(v) = u.resolver { p.resolver = v; }
-        if let Some(v) = u.treasury { p.treasury = v; }
-        if let Some(v) = u.creation_fee { p.creation_fee = v; }
-        if let Some(v) = u.protocol_fee_bps { p.protocol_fee_bps = v; }
-        if let Some(v) = u.max_creator_fee_bps { p.max_creator_fee_bps = v; }
-        if let Some(v) = u.protocol_treasury_bps { p.protocol_treasury_bps = v; }
-        if let Some(v) = u.sell_tax_bps { p.sell_tax_bps = v; }
-        if let Some(v) = u.sell_pot_bps { p.sell_pot_bps = v; }
-        if let Some(v) = u.sell_protocol_bps { p.sell_protocol_bps = v; }
-        if let Some(v) = u.sell_creator_bps { p.sell_creator_bps = v; }
-        if let Some(v) = u.base_price { p.base_price = v; }
-        if let Some(v) = u.doubling_shares { p.doubling_shares = v; }
-        if let Some(v) = u.max_pot { p.max_pot = v; }
-        if let Some(v) = u.dispute_window { p.dispute_window = v; }
-        if let Some(v) = u.dispute_bond { p.dispute_bond = v; }
-        if let Some(v) = u.resolve_timeout { p.resolve_timeout = v; }
-        if let Some(v) = u.max_daily_markets { p.max_daily_markets = v; }
-        if let Some(v) = u.relay_program { p.relay_program = v; }
-        if let Some(v) = u.relay_config { p.relay_config = v; }
-        if let Some(v) = u.relay_vault { p.relay_vault = v; }
-        if let Some(v) = u.relay_deposit_discriminator { p.relay_deposit_discriminator = v; }
+    /// Admin: replace the settings. New values apply to markets opened afterwards; a market keeps the curve and fees
+    /// it was opened with. `max_pot` applies to every open market. `new_admin` hands the admin role over (the default
+    /// address keeps the current admin).
+    pub fn update_config(ctx: Context<AdminOnly>, p: ConfigParams, creation_paused: bool, new_admin: Pubkey) -> Result<()> {
         p.validate()?;
+        let c = &mut ctx.accounts.config;
         c.apply(&p);
-        if let Some(v) = u.creation_paused { c.creation_paused = v; }
-        if let Some(v) = u.new_admin {
-            require!(v != Pubkey::default(), PfwaError::ZeroAddress);
-            c.admin = v;
+        c.creation_paused = creation_paused;
+        if new_admin != Pubkey::default() {
+            c.admin = new_admin;
         }
         Ok(())
     }
 
-    /// Anyone: open a market, paying the creation fee (split like the protocol fee).
+    /// Open a market. Anyone pays the creation fee (split like the protocol fee) and earns the creator fees. With
+    /// `p.protocol`, the resolver or admin opens it free and its creator fees go to the treasury.
     pub fn create_market(ctx: Context<CreateMarket>, p: MarketParams) -> Result<()> {
         let cfg = &ctx.accounts.config;
-        let fee = cfg.creation_fee;
-        let to_treasury = curve::fee(fee, cfg.protocol_treasury_bps);
-        let sys = ctx.accounts.system_program.to_account_info();
-        let creator_info = ctx.accounts.creator.to_account_info();
-        pay(&sys, &creator_info, &ctx.accounts.treasury.to_account_info(), to_treasury)?;
-        pay(&sys, &creator_info, &ctx.accounts.buyback_vault.to_account_info(), fee - to_treasury)?;
         let creator = ctx.accounts.creator.key();
-        open_market(&mut ctx.accounts.config, &mut ctx.accounts.market, ctx.bumps.market, creator, creator, p)
+        let fee_recipient = if p.protocol {
+            require!(creator == cfg.resolver || creator == cfg.admin, PfwaError::NotResolver);
+            cfg.treasury
+        } else {
+            let fee = cfg.creation_fee;
+            let to_treasury = curve::fee(fee, cfg.protocol_treasury_bps);
+            let sys = ctx.accounts.system_program.to_account_info();
+            let creator_info = ctx.accounts.creator.to_account_info();
+            pay(&sys, &creator_info, &ctx.accounts.treasury.to_account_info(), to_treasury)?;
+            pay(&sys, &creator_info, &ctx.accounts.buyback_vault.to_account_info(), fee - to_treasury)?;
+            creator
+        };
+        open_market(&mut ctx.accounts.config, &mut ctx.accounts.market, ctx.bumps.market, creator, fee_recipient, p)
     }
 
-    /// Resolver or admin: open a market with no creation fee. Its creator fees go to the treasury.
-    pub fn create_relayer_market(ctx: Context<CreateRelayerMarket>, p: MarketParams) -> Result<()> {
-        let signer = ctx.accounts.signer.key();
-        let cfg = &ctx.accounts.config;
-        require!(signer == cfg.resolver || signer == cfg.admin, PfwaError::NotResolver);
-        let treasury = cfg.treasury;
-        open_market(&mut ctx.accounts.config, &mut ctx.accounts.market, ctx.bumps.market, signer, treasury, p)
-    }
-
-    /// Buy exactly `shares` raw units (1 share = 1,000,000) of an option, paying at most `max_lamports` in total.
-    pub fn buy(ctx: Context<Buy>, option: u8, shares: u64, max_lamports: u64) -> Result<()> {
-        require!(shares > 0, PfwaError::ZeroAmount);
-        do_buy(ctx, option, shares, max_lamports)
-    }
-
-    /// Spend at most `lamports` (fees included) on an option, for at least `min_shares`. Only what the shares cost
-    /// is taken. For pay-from-any-chain, where the amount to spend is what arrived.
-    pub fn buy_exact_in(ctx: Context<Buy>, option: u8, lamports: u64, min_shares: u64) -> Result<()> {
+    /// Buy an option. With `exact_in`, spend at most `amount` lamports (fees included) for at least `limit` raw
+    /// shares; only what the shares cost is taken (for pay-from-any-chain, where the amount is what arrived).
+    /// Otherwise buy exactly `amount` raw shares (1 share = 1,000,000) for at most `limit` lamports in total.
+    pub fn buy(ctx: Context<Buy>, option: u8, amount: u64, limit: u64, exact_in: bool) -> Result<()> {
+        if !exact_in {
+            require!(amount > 0, PfwaError::ZeroAmount);
+            return do_buy(ctx, option, amount, limit);
+        }
         let m = &ctx.accounts.market;
         require!((option as usize) < m.option_count as usize, PfwaError::InvalidOption);
         let supply = m.supplies[option as usize];
-        let shares = curve::shares_for_lamports(m.curve, m.base_price, m.doubling_shares, supply, lamports, m.protocol_fee_bps, m.creator_fee_bps)
+        let shares = curve::shares_for_lamports(m.curve, m.base_price, m.doubling_shares, supply, amount, m.protocol_fee_bps, m.creator_fee_bps)
             .ok_or(PfwaError::MathOverflow)?;
         require!(shares > 0, PfwaError::ZeroAmount);
-        require!(shares >= min_shares, PfwaError::Slippage);
-        do_buy(ctx, option, shares, lamports)
+        require!(shares >= limit, PfwaError::Slippage);
+        do_buy(ctx, option, shares, amount)
     }
 
     /// Sell `shares` raw units back to the curve for at least `min_lamports`, after the sell tax.
@@ -252,55 +227,48 @@ pub mod pfwa_markets {
         Ok(())
     }
 
-    /// Anyone: settle a market on its proposed outcome once the dispute window has passed with no dispute.
-    pub fn finalize(ctx: Context<Settle>) -> Result<()> {
+    /// Settle a market, whichever way applies to where it stands:
+    /// - proposed, and the dispute window has passed with no dispute: anyone settles it on the proposed outcome;
+    /// - disputed: the admin settles it on `outcome`. The bond goes back to the disputer if the outcome changed,
+    ///   otherwise to the treasury;
+    /// - nobody settled it in time (no proposal by its end plus the timeout, or a dispute the admin left unsettled
+    ///   that long): anyone voids it, everyone is refunded, and a dispute bond goes back to the disputer.
+    pub fn settle(ctx: Context<SettleMarket>, outcome: u8) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
-        let window = ctx.accounts.config.dispute_window;
+        let cfg = &ctx.accounts.config;
         let m = &ctx.accounts.market;
-        require!(m.status == PROPOSED, PfwaError::NotProposed);
-        require!(now >= m.proposed_at.saturating_add(window), PfwaError::DisputeWindowOpen);
-        let outcome = m.proposed_outcome;
-        settle(&mut ctx.accounts.market, &ctx.accounts.treasury.to_account_info(), outcome)
-    }
-
-    /// Admin: settle a disputed market. The bond goes back to the disputer if the outcome changed, otherwise to the
-    /// treasury.
-    pub fn settle_dispute(ctx: Context<SettleDispute>, outcome: u8) -> Result<()> {
-        require!(ctx.accounts.signer.key() == ctx.accounts.config.admin, PfwaError::NotAdmin);
-        let m = &ctx.accounts.market;
-        require!(m.status == DISPUTED, PfwaError::NotDisputed);
-        require!(outcome == INVALID || outcome < m.option_count, PfwaError::InvalidOption);
+        let is_admin = ctx.accounts.signer.key() == cfg.admin;
+        let (result, bond_to_disputer) = match m.status {
+            PROPOSED => {
+                require!(now >= m.proposed_at.saturating_add(cfg.dispute_window), PfwaError::DisputeWindowOpen);
+                (m.proposed_outcome, true)
+            }
+            DISPUTED if is_admin => {
+                require!(outcome == INVALID || outcome < m.option_count, PfwaError::InvalidOption);
+                (outcome, outcome != m.proposed_outcome)
+            }
+            DISPUTED => {
+                require!(now >= m.proposed_at.saturating_add(cfg.resolve_timeout), PfwaError::NotTimedOut);
+                (INVALID, true)
+            }
+            OPEN => {
+                require!(now >= m.expiration_time.saturating_add(cfg.resolve_timeout), PfwaError::NotTimedOut);
+                (INVALID, true)
+            }
+            _ => return err!(PfwaError::NotProposed),
+        };
         let bond = m.dispute_bond;
-        let changed = outcome != m.proposed_outcome;
         ctx.accounts.market.dispute_bond = 0;
-        settle(&mut ctx.accounts.market, &ctx.accounts.treasury.to_account_info(), outcome)?;
+        settle_market(&mut ctx.accounts.market, &ctx.accounts.treasury.to_account_info(), result)?;
         let market_info = ctx.accounts.market.to_account_info();
-        let to = if changed { ctx.accounts.disputer.to_account_info() } else { ctx.accounts.treasury.to_account_info() };
+        let to = if bond_to_disputer { ctx.accounts.disputer.to_account_info() } else { ctx.accounts.treasury.to_account_info() };
         move_lamports(&market_info, &to, bond)
     }
 
-    /// Anyone: void a market nobody settled in time (no proposal by its end plus the timeout, or a dispute the admin
-    /// left unsettled that long). Everyone is refunded; a dispute bond goes back to the disputer.
-    pub fn void_unresolved(ctx: Context<SettleDispute>) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
-        let timeout = ctx.accounts.config.resolve_timeout;
-        let m = &ctx.accounts.market;
-        let late = match m.status {
-            OPEN => now >= m.expiration_time.saturating_add(timeout),
-            DISPUTED => now >= m.proposed_at.saturating_add(timeout),
-            _ => false,
-        };
-        require!(late, PfwaError::NotTimedOut);
-        let bond = m.dispute_bond;
-        ctx.accounts.market.dispute_bond = 0;
-        settle(&mut ctx.accounts.market, &ctx.accounts.treasury.to_account_info(), INVALID)?;
-        let market_info = ctx.accounts.market.to_account_info();
-        move_lamports(&market_info, &ctx.accounts.disputer.to_account_info(), bond)
-    }
-
-    /// Collect a position after settlement and close it (its rent comes back too). A winning position gets its promise
-    /// plus its share of the pot beyond every promise; on a void market every position gets back its share of the
-    /// pot by what it paid in; a losing position just closes.
+    /// Collect a position and close it (its rent comes back too). After settlement, a winning position gets its
+    /// promise plus its share of the pot beyond every promise; on a void market every position gets back its share
+    /// of the pot by what it paid in; a losing position just closes. Before settlement, only an empty position
+    /// (everything sold) can be closed.
     pub fn claim(ctx: Context<Claim>, option: u8) -> Result<()> {
         let m = &ctx.accounts.market;
         let p = &ctx.accounts.position;
@@ -310,6 +278,7 @@ pub mod pfwa_markets {
             }
             RESOLVED => 0,
             VOIDED => curve::refund(p.cost, m.final_pot, m.final_cost),
+            _ if p.shares == 0 && p.promise == 0 => 0,
             _ => return err!(PfwaError::NotSettled),
         };
         let m = &mut ctx.accounts.market;
@@ -318,13 +287,6 @@ pub mod pfwa_markets {
         let market_info = ctx.accounts.market.to_account_info();
         move_lamports(&market_info, &ctx.accounts.owner.to_account_info(), payout)?;
         emit!(Claimed { market_id, option, owner: ctx.accounts.owner.key(), lamports: payout });
-        Ok(())
-    }
-
-    /// Close an empty position (everything sold) to get its rent back.
-    pub fn close_position(ctx: Context<ClosePosition>, _option: u8) -> Result<()> {
-        let p = &ctx.accounts.position;
-        require!(p.shares == 0 && p.promise == 0, PfwaError::PositionNotEmpty);
         Ok(())
     }
 
@@ -339,21 +301,20 @@ pub mod pfwa_markets {
         Ok(())
     }
 
-    /// Creator or admin: lower a market's creator fee. It can never go up.
-    pub fn lower_creator_fee(ctx: Context<MarketSigner>, new_fee_bps: u16) -> Result<()> {
+    /// Creator or admin: lower a market's creator fee (it can never go up). Only the admin can pause or resume
+    /// trading on it.
+    pub fn set_market(ctx: Context<MarketSigner>, creator_fee_bps: u16, paused: bool) -> Result<()> {
         let s = ctx.accounts.signer.key();
+        let is_admin = s == ctx.accounts.config.admin;
         let m = &mut ctx.accounts.market;
-        require!(s == m.creator || s == ctx.accounts.config.admin, PfwaError::NotCreator);
-        require!(new_fee_bps <= m.creator_fee_bps, PfwaError::FeeCanOnlyGoDown);
-        m.creator_fee_bps = new_fee_bps;
-        Ok(())
-    }
-
-    /// Admin: pause or resume trading on a market.
-    pub fn set_market_paused(ctx: Context<MarketSigner>, paused: bool) -> Result<()> {
-        require!(ctx.accounts.signer.key() == ctx.accounts.config.admin, PfwaError::NotAdmin);
-        ctx.accounts.market.paused = paused;
-        emit!(MarketPaused { market_id: ctx.accounts.market.id, paused });
+        require!(s == m.creator || is_admin, PfwaError::NotCreator);
+        require!(creator_fee_bps <= m.creator_fee_bps, PfwaError::FeeCanOnlyGoDown);
+        require!(paused == m.paused || is_admin, PfwaError::NotAdmin);
+        m.creator_fee_bps = creator_fee_bps;
+        if paused != m.paused {
+            m.paused = paused;
+            emit!(MarketPaused { market_id: m.id, paused });
+        }
         Ok(())
     }
 
@@ -532,7 +493,7 @@ fn do_buy(ctx: Context<Buy>, option: u8, shares: u64, max_lamports: u64) -> Resu
 }
 
 /// Fix a market's payout. Invalid, or a winner nobody holds, voids it: everyone is refunded by what they paid in.
-fn settle(m: &mut Account<Market>, treasury: &AccountInfo, outcome: u8) -> Result<()> {
+fn settle_market(m: &mut Account<Market>, treasury: &AccountInfo, outcome: u8) -> Result<()> {
     let pot = m.pot()?;
     let void = outcome == INVALID || m.supplies[outcome as usize] == 0;
     if void {
@@ -633,32 +594,6 @@ pub struct Config {
 }
 
 impl Config {
-    fn params(&self) -> ConfigParams {
-        ConfigParams {
-            resolver: self.resolver,
-            treasury: self.treasury,
-            creation_fee: self.creation_fee,
-            protocol_fee_bps: self.protocol_fee_bps,
-            max_creator_fee_bps: self.max_creator_fee_bps,
-            protocol_treasury_bps: self.protocol_treasury_bps,
-            sell_tax_bps: self.sell_tax_bps,
-            sell_pot_bps: self.sell_pot_bps,
-            sell_protocol_bps: self.sell_protocol_bps,
-            sell_creator_bps: self.sell_creator_bps,
-            base_price: self.base_price,
-            doubling_shares: self.doubling_shares,
-            max_pot: self.max_pot,
-            dispute_window: self.dispute_window,
-            dispute_bond: self.dispute_bond,
-            resolve_timeout: self.resolve_timeout,
-            max_daily_markets: self.max_daily_markets,
-            relay_program: self.relay_program,
-            relay_config: self.relay_config,
-            relay_vault: self.relay_vault,
-            relay_deposit_discriminator: self.relay_deposit_discriminator,
-        }
-    }
-
     fn apply(&mut self, p: &ConfigParams) {
         self.resolver = p.resolver;
         self.treasury = p.treasury;
@@ -787,6 +722,8 @@ pub struct MarketParams {
     pub creator_fee_bps: u16,
     /// 10,000 Strong, 5,000 Balanced, 0 None (a buyer is promised only their cost back).
     pub promise_bps: u16,
+    /// A protocol market: opened free by the resolver or admin, its creator fees go to the treasury.
+    pub protocol: bool,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -831,33 +768,6 @@ impl ConfigParams {
     }
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Default)]
-pub struct ConfigUpdate {
-    pub new_admin: Option<Pubkey>,
-    pub resolver: Option<Pubkey>,
-    pub treasury: Option<Pubkey>,
-    pub creation_fee: Option<u64>,
-    pub protocol_fee_bps: Option<u16>,
-    pub max_creator_fee_bps: Option<u16>,
-    pub protocol_treasury_bps: Option<u16>,
-    pub sell_tax_bps: Option<u16>,
-    pub sell_pot_bps: Option<u16>,
-    pub sell_protocol_bps: Option<u16>,
-    pub sell_creator_bps: Option<u16>,
-    pub base_price: Option<u64>,
-    pub doubling_shares: Option<u64>,
-    pub max_pot: Option<u64>,
-    pub dispute_window: Option<i64>,
-    pub dispute_bond: Option<u64>,
-    pub resolve_timeout: Option<i64>,
-    pub max_daily_markets: Option<u32>,
-    pub creation_paused: Option<bool>,
-    pub relay_program: Option<Pubkey>,
-    pub relay_config: Option<Pubkey>,
-    pub relay_vault: Option<Pubkey>,
-    pub relay_deposit_discriminator: Option<[u8; 8]>,
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Accounts
 // ─────────────────────────────────────────────────────────────────────────────
@@ -899,17 +809,6 @@ pub struct CreateMarket<'info> {
     pub treasury: UncheckedAccount<'info>,
     #[account(mut, seeds = [VAULT_SEED], bump = config.vault_bump)]
     pub buyback_vault: SystemAccount<'info>,
-    pub system_program: Program<'info, System>,
-}
-
-#[derive(Accounts)]
-pub struct CreateRelayerMarket<'info> {
-    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
-    pub config: Account<'info, Config>,
-    #[account(init, payer = signer, space = 8 + Market::INIT_SPACE, seeds = [MARKET_SEED, &config.market_count.to_le_bytes()], bump)]
-    pub market: Account<'info, Market>,
-    #[account(mut)]
-    pub signer: Signer<'info>,
     pub system_program: Program<'info, System>,
 }
 
@@ -976,25 +875,14 @@ pub struct Dispute<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// Settling may return a dispute bond, so the disputer's account comes along (any account if there was none).
 #[derive(Accounts)]
-pub struct Settle<'info> {
+pub struct SettleMarket<'info> {
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Account<'info, Config>,
     #[account(mut, seeds = [MARKET_SEED, &market.id.to_le_bytes()], bump = market.bump)]
     pub market: Account<'info, Market>,
-    /// CHECK: the configured treasury.
-    #[account(mut, address = config.treasury @ PfwaError::WrongTreasury)]
-    pub treasury: UncheckedAccount<'info>,
-}
-
-/// Settling a dispute (admin) and voiding a late market (anyone) both may return the dispute bond.
-#[derive(Accounts)]
-pub struct SettleDispute<'info> {
-    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
-    pub config: Account<'info, Config>,
-    #[account(mut, seeds = [MARKET_SEED, &market.id.to_le_bytes()], bump = market.bump)]
-    pub market: Account<'info, Market>,
-    /// The admin for `settle_dispute`; anyone for `void_unresolved`.
+    /// Anyone; settling a dispute needs the admin.
     pub signer: Signer<'info>,
     /// CHECK: must be the market's disputer (any account if there was no dispute).
     #[account(mut, constraint = market.disputer == Pubkey::default() || disputer.key() == market.disputer @ PfwaError::WrongDisputer)]
@@ -1008,17 +896,6 @@ pub struct SettleDispute<'info> {
 #[instruction(option: u8)]
 pub struct Claim<'info> {
     #[account(mut, seeds = [MARKET_SEED, &market.id.to_le_bytes()], bump = market.bump)]
-    pub market: Account<'info, Market>,
-    #[account(mut, close = owner, seeds = [POSITION_SEED, market.key().as_ref(), owner.key().as_ref(), &[option]], bump = position.bump)]
-    pub position: Account<'info, Position>,
-    #[account(mut)]
-    pub owner: Signer<'info>,
-}
-
-#[derive(Accounts)]
-#[instruction(option: u8)]
-pub struct ClosePosition<'info> {
-    #[account(seeds = [MARKET_SEED, &market.id.to_le_bytes()], bump = market.bump)]
     pub market: Account<'info, Market>,
     #[account(mut, close = owner, seeds = [POSITION_SEED, market.key().as_ref(), owner.key().as_ref(), &[option]], bump = position.bump)]
     pub position: Account<'info, Position>,

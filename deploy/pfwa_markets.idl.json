@@ -1,0 +1,2852 @@
+{
+  "address": "12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5",
+  "metadata": {
+    "name": "pfwa_markets",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "PFWA bonding curve prediction markets on Solana"
+  },
+  "instructions": [
+    {
+      "name": "buy",
+      "docs": [
+        "Buy exactly `shares` raw units (1 share = 1,000,000) of an option, paying at most `max_lamports` in total."
+      ],
+      "discriminator": [
+        102,
+        6,
+        61,
+        18,
+        1,
+        218,
+        235,
+        234
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "buyer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "buyback_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "option",
+          "type": "u8"
+        },
+        {
+          "name": "shares",
+          "type": "u64"
+        },
+        {
+          "name": "max_lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "buy_exact_in",
+      "docs": [
+        "Spend at most `lamports` (fees included) on an option, for at least `min_shares`. Only what the shares cost",
+        "is taken. For pay-from-any-chain, where the amount to spend is what arrived."
+      ],
+      "discriminator": [
+        250,
+        234,
+        13,
+        123,
+        213,
+        156,
+        19,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "buyer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "buyback_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "option",
+          "type": "u8"
+        },
+        {
+          "name": "lamports",
+          "type": "u64"
+        },
+        {
+          "name": "min_shares",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "buyback",
+      "docs": [
+        "Resolver or admin: send `lamports` from the buyback vault into Relay, to buy $PFWA on Robinhood Chain. The",
+        "program builds the deposit itself; the caller supplies only Relay's request id from its quote, which fixes",
+        "the destination. The SOL can only go to the Relay accounts in the config, and exactly `lamports` must leave."
+      ],
+      "discriminator": [
+        106,
+        117,
+        64,
+        30,
+        56,
+        69,
+        7,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "buyback_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "relay_program"
+        },
+        {
+          "name": "relay_config"
+        },
+        {
+          "name": "relay_vault",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        },
+        {
+          "name": "request_id",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "claim",
+      "docs": [
+        "Collect a position after settlement and close it (its rent comes back too). A winning position gets its promise",
+        "plus its share of the pot beyond every promise; on a void market every position gets back its share of the",
+        "pot by what it paid in; a losing position just closes."
+      ],
+      "discriminator": [
+        62,
+        198,
+        214,
+        193,
+        213,
+        159,
+        108,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "option",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "claim_creator_fees",
+      "docs": [
+        "Anyone: send a market's accrued creator fees to its fee recipient."
+      ],
+      "discriminator": [
+        0,
+        23,
+        125,
+        234,
+        156,
+        118,
+        134,
+        89
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "fee_recipient",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_position",
+      "docs": [
+        "Close an empty position (everything sold) to get its rent back."
+      ],
+      "discriminator": [
+        123,
+        134,
+        81,
+        0,
+        49,
+        68,
+        98,
+        98
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "_option",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "create_market",
+      "docs": [
+        "Anyone: open a market, paying the creation fee (split like the protocol fee)."
+      ],
+      "discriminator": [
+        103,
+        226,
+        97,
+        235,
+        200,
+        188,
+        251,
+        254
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "config.market_count",
+                "account": "Config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "buyback_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": {
+            "defined": {
+              "name": "MarketParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_relayer_market",
+      "docs": [
+        "Resolver or admin: open a market with no creation fee. Its creator fees go to the treasury."
+      ],
+      "discriminator": [
+        109,
+        22,
+        145,
+        195,
+        137,
+        133,
+        9,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "config.market_count",
+                "account": "Config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": {
+            "defined": {
+              "name": "MarketParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dispute",
+      "docs": [
+        "Anyone: dispute a proposal within the dispute window by posting the bond. The admin then settles the market."
+      ],
+      "discriminator": [
+        216,
+        92,
+        128,
+        146,
+        202,
+        85,
+        135,
+        73
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "disputer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "finalize",
+      "docs": [
+        "Anyone: settle a market on its proposed outcome once the dispute window has passed with no dispute."
+      ],
+      "discriminator": [
+        171,
+        61,
+        218,
+        56,
+        127,
+        115,
+        12,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "One-time setup. The signer becomes the admin and funds the buyback vault's rent."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "buyback_vault",
+          "docs": [
+            "The $PFWA buyback vault: a system account only this program can sign for."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "docs": [
+            "Only the wallet that controls program updates can set the program up, so nobody can claim it first."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "program",
+          "address": "12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "p",
+          "type": {
+            "defined": {
+              "name": "ConfigParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "lower_creator_fee",
+      "docs": [
+        "Creator or admin: lower a market's creator fee. It can never go up."
+      ],
+      "discriminator": [
+        42,
+        59,
+        119,
+        113,
+        82,
+        107,
+        20,
+        214
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "new_fee_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "propose",
+      "docs": [
+        "Propose the outcome (an option, or `INVALID`). The resolver or admin can do it at any time; the creator once",
+        "the market has ended. Trading stops while the proposal stands."
+      ],
+      "discriminator": [
+        93,
+        253,
+        82,
+        168,
+        118,
+        33,
+        102,
+        90
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "sell",
+      "docs": [
+        "Sell `shares` raw units back to the curve for at least `min_lamports`, after the sell tax."
+      ],
+      "discriminator": [
+        51,
+        230,
+        133,
+        164,
+        1,
+        127,
+        131,
+        173
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true
+        },
+        {
+          "name": "seller",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "buyback_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  121,
+                  98,
+                  97,
+                  99,
+                  107
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "option",
+          "type": "u8"
+        },
+        {
+          "name": "shares",
+          "type": "u64"
+        },
+        {
+          "name": "min_lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_market_paused",
+      "docs": [
+        "Admin: pause or resume trading on a market."
+      ],
+      "discriminator": [
+        233,
+        31,
+        161,
+        248,
+        178,
+        111,
+        102,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "settle_dispute",
+      "docs": [
+        "Admin: settle a disputed market. The bond goes back to the disputer if the outcome changed, otherwise to the",
+        "treasury."
+      ],
+      "discriminator": [
+        155,
+        147,
+        5,
+        44,
+        20,
+        204,
+        146,
+        43
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "docs": [
+            "The admin for `settle_dispute`; anyone for `void_unresolved`."
+          ],
+          "signer": true
+        },
+        {
+          "name": "disputer",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "outcome",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "update_config",
+      "docs": [
+        "Admin: change settings. Fields left as None stay as they are. New values apply to markets opened afterwards;",
+        "a market keeps the curve and fees it was opened with. `max_pot` applies to every open market."
+      ],
+      "discriminator": [
+        29,
+        158,
+        252,
+        191,
+        10,
+        83,
+        219,
+        99
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "u",
+          "type": {
+            "defined": {
+              "name": "ConfigUpdate"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "void_unresolved",
+      "docs": [
+        "Anyone: void a market nobody settled in time (no proposal by its end plus the timeout, or a dispute the admin",
+        "left unsettled that long). Everyone is refunded; a dispute bond goes back to the disputer."
+      ],
+      "discriminator": [
+        95,
+        201,
+        174,
+        93,
+        172,
+        84,
+        95,
+        71
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.id",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "docs": [
+            "The admin for `settle_dispute`; anyone for `void_unresolved`."
+          ],
+          "signer": true
+        },
+        {
+          "name": "disputer",
+          "writable": true
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "Market",
+      "discriminator": [
+        219,
+        190,
+        213,
+        55,
+        0,
+        227,
+        198,
+        154
+      ]
+    },
+    {
+      "name": "Position",
+      "discriminator": [
+        170,
+        188,
+        143,
+        228,
+        122,
+        64,
+        247,
+        208
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "BuybackSent",
+      "discriminator": [
+        89,
+        219,
+        18,
+        157,
+        118,
+        64,
+        170,
+        87
+      ]
+    },
+    {
+      "name": "Claimed",
+      "discriminator": [
+        217,
+        192,
+        123,
+        72,
+        108,
+        150,
+        248,
+        33
+      ]
+    },
+    {
+      "name": "CreatorFeesClaimed",
+      "discriminator": [
+        189,
+        178,
+        21,
+        181,
+        171,
+        179,
+        131,
+        1
+      ]
+    },
+    {
+      "name": "MarketCreated",
+      "discriminator": [
+        88,
+        184,
+        130,
+        231,
+        226,
+        84,
+        6,
+        58
+      ]
+    },
+    {
+      "name": "MarketPaused",
+      "discriminator": [
+        174,
+        108,
+        119,
+        17,
+        118,
+        97,
+        185,
+        4
+      ]
+    },
+    {
+      "name": "MarketSettled",
+      "discriminator": [
+        237,
+        212,
+        22,
+        175,
+        201,
+        117,
+        215,
+        99
+      ]
+    },
+    {
+      "name": "OutcomeDisputed",
+      "discriminator": [
+        245,
+        28,
+        241,
+        123,
+        136,
+        138,
+        136,
+        108
+      ]
+    },
+    {
+      "name": "OutcomeProposed",
+      "discriminator": [
+        100,
+        79,
+        89,
+        60,
+        234,
+        81,
+        68,
+        43
+      ]
+    },
+    {
+      "name": "PriceSnapshot",
+      "discriminator": [
+        140,
+        142,
+        201,
+        27,
+        83,
+        92,
+        147,
+        45
+      ]
+    },
+    {
+      "name": "SharesBought",
+      "discriminator": [
+        240,
+        98,
+        69,
+        10,
+        253,
+        234,
+        226,
+        65
+      ]
+    },
+    {
+      "name": "SharesSold",
+      "discriminator": [
+        35,
+        231,
+        5,
+        53,
+        228,
+        158,
+        113,
+        251
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "NotAdmin",
+      "msg": "Only the admin can do this"
+    },
+    {
+      "code": 6001,
+      "name": "NotUpgradeAuthority",
+      "msg": "Only the program's upgrade authority can set it up"
+    },
+    {
+      "code": 6002,
+      "name": "NotCreator",
+      "msg": "Only the market's creator or the admin can do this"
+    },
+    {
+      "code": 6003,
+      "name": "NotResolver",
+      "msg": "You can't resolve this market"
+    },
+    {
+      "code": 6004,
+      "name": "CreationPaused",
+      "msg": "Market creation is paused"
+    },
+    {
+      "code": 6005,
+      "name": "OptionCount",
+      "msg": "A market needs 2 to 10 options"
+    },
+    {
+      "code": 6006,
+      "name": "NameLength",
+      "msg": "Name is empty or too long"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidMarketType",
+      "msg": "Unknown market type"
+    },
+    {
+      "code": 6008,
+      "name": "ExpiryInPast",
+      "msg": "The deadline is in the past"
+    },
+    {
+      "code": 6009,
+      "name": "DailyLimit",
+      "msg": "Today's market limit is reached"
+    },
+    {
+      "code": 6010,
+      "name": "InvalidOption",
+      "msg": "No such option"
+    },
+    {
+      "code": 6011,
+      "name": "ZeroAmount",
+      "msg": "Amount is zero"
+    },
+    {
+      "code": 6012,
+      "name": "TradingPaused",
+      "msg": "Trading is paused on this market"
+    },
+    {
+      "code": 6013,
+      "name": "MarketEnded",
+      "msg": "This market has ended"
+    },
+    {
+      "code": 6014,
+      "name": "NotOpen",
+      "msg": "This market isn't open for trading"
+    },
+    {
+      "code": 6015,
+      "name": "NotProposed",
+      "msg": "This market has no outcome proposed"
+    },
+    {
+      "code": 6016,
+      "name": "NotDisputed",
+      "msg": "This market isn't disputed"
+    },
+    {
+      "code": 6017,
+      "name": "DisputeWindowOver",
+      "msg": "The dispute window has closed"
+    },
+    {
+      "code": 6018,
+      "name": "DisputeWindowOpen",
+      "msg": "The dispute window is still open"
+    },
+    {
+      "code": 6019,
+      "name": "NotTimedOut",
+      "msg": "This market can't be voided yet"
+    },
+    {
+      "code": 6020,
+      "name": "NotSettled",
+      "msg": "This market isn't settled yet"
+    },
+    {
+      "code": 6021,
+      "name": "WrongDisputer",
+      "msg": "That isn't the disputer"
+    },
+    {
+      "code": 6022,
+      "name": "NotEnoughShares",
+      "msg": "You don't hold that many shares"
+    },
+    {
+      "code": 6023,
+      "name": "PositionNotEmpty",
+      "msg": "The position still holds shares"
+    },
+    {
+      "code": 6024,
+      "name": "Slippage",
+      "msg": "The price moved past your limit"
+    },
+    {
+      "code": 6025,
+      "name": "MarketFull",
+      "msg": "This market is full until the program is audited"
+    },
+    {
+      "code": 6026,
+      "name": "ReserveTooLow",
+      "msg": "Not enough SOL for this"
+    },
+    {
+      "code": 6027,
+      "name": "PromiseUncovered",
+      "msg": "This would leave a promise uncovered"
+    },
+    {
+      "code": 6028,
+      "name": "FeeCanOnlyGoDown",
+      "msg": "Fees can only be lowered"
+    },
+    {
+      "code": 6029,
+      "name": "FeeTooHigh",
+      "msg": "Fee is above the maximum"
+    },
+    {
+      "code": 6030,
+      "name": "SellTaxTooLow",
+      "msg": "The sell tax must be higher than the buy fees"
+    },
+    {
+      "code": 6031,
+      "name": "BadSplit",
+      "msg": "Splits must add up to 100%"
+    },
+    {
+      "code": 6032,
+      "name": "BadCurve",
+      "msg": "Unknown curve, or a curve with no price"
+    },
+    {
+      "code": 6033,
+      "name": "BadPromise",
+      "msg": "Promise strength is above 100%"
+    },
+    {
+      "code": 6034,
+      "name": "BadTiming",
+      "msg": "Dispute window or timeout out of range"
+    },
+    {
+      "code": 6035,
+      "name": "ZeroAddress",
+      "msg": "Address can't be empty"
+    },
+    {
+      "code": 6036,
+      "name": "WrongTreasury",
+      "msg": "That isn't the treasury"
+    },
+    {
+      "code": 6037,
+      "name": "WrongRelay",
+      "msg": "That isn't Relay's account from the config"
+    },
+    {
+      "code": 6038,
+      "name": "BuybackAmountMismatch",
+      "msg": "The buyback moved the wrong amount"
+    },
+    {
+      "code": 6039,
+      "name": "MathOverflow",
+      "msg": "Number too large"
+    }
+  ],
+  "types": [
+    {
+      "name": "BuybackSent",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lamports",
+            "type": "u64"
+          },
+          {
+            "name": "request_id",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Claimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "option",
+            "type": "u8"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "resolver",
+            "docs": [
+              "The bot that proposes outcomes, opens protocol markets and runs buybacks."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "creation_fee",
+            "docs": [
+              "Lamports to open a market, split like the protocol fee."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "protocol_fee_bps",
+            "docs": [
+              "Protocol fee on every buy, in basis points (50 = 0.5%)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "max_creator_fee_bps",
+            "docs": [
+              "The most a creator can set as their fee on buys."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "protocol_treasury_bps",
+            "docs": [
+              "The treasury's part of every protocol cut; the rest goes to the $PFWA buyback vault."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "sell_tax_bps",
+            "docs": [
+              "Minimum sell tax before the deadline. Always above the protocol fee plus the most a creator can charge."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "sell_pot_bps",
+            "docs": [
+              "How the minimum sell tax splits. The three add up to 10,000."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "sell_protocol_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_creator_bps",
+            "type": "u16"
+          },
+          {
+            "name": "base_price",
+            "docs": [
+              "New markets' curve: the first share's price (lamports per whole share) and the supply (raw units) at which",
+              "the price has doubled."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "doubling_shares",
+            "type": "u64"
+          },
+          {
+            "name": "max_pot",
+            "docs": [
+              "The most a market's pot may hold, in lamports. 0 = no limit."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "dispute_window",
+            "docs": [
+              "Seconds after a proposal during which anyone can dispute it."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "dispute_bond",
+            "docs": [
+              "Lamports a disputer posts."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "resolve_timeout",
+            "docs": [
+              "Seconds after a market's end (or a dispute) before anyone can void it, if it is still unsettled."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "max_daily_markets",
+            "type": "u32"
+          },
+          {
+            "name": "creation_paused",
+            "type": "bool"
+          },
+          {
+            "name": "market_count",
+            "type": "u64"
+          },
+          {
+            "name": "current_day",
+            "type": "i64"
+          },
+          {
+            "name": "day_count",
+            "type": "u32"
+          },
+          {
+            "name": "relay_program",
+            "docs": [
+              "Relay's Solana deposit: its program, config and vault accounts, and the deposit instruction's discriminator."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "relay_config",
+            "type": "pubkey"
+          },
+          {
+            "name": "relay_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "relay_deposit_discriminator",
+            "type": {
+              "array": [
+                "u8",
+                8
+              ]
+            }
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "resolver",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "creation_fee",
+            "type": "u64"
+          },
+          {
+            "name": "protocol_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_creator_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "protocol_treasury_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_tax_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_pot_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_protocol_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_creator_bps",
+            "type": "u16"
+          },
+          {
+            "name": "base_price",
+            "type": "u64"
+          },
+          {
+            "name": "doubling_shares",
+            "type": "u64"
+          },
+          {
+            "name": "max_pot",
+            "type": "u64"
+          },
+          {
+            "name": "dispute_window",
+            "type": "i64"
+          },
+          {
+            "name": "dispute_bond",
+            "type": "u64"
+          },
+          {
+            "name": "resolve_timeout",
+            "type": "i64"
+          },
+          {
+            "name": "max_daily_markets",
+            "type": "u32"
+          },
+          {
+            "name": "relay_program",
+            "type": "pubkey"
+          },
+          {
+            "name": "relay_config",
+            "type": "pubkey"
+          },
+          {
+            "name": "relay_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "relay_deposit_discriminator",
+            "type": {
+              "array": [
+                "u8",
+                8
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigUpdate",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "new_admin",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "resolver",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "treasury",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "creation_fee",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "protocol_fee_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "max_creator_fee_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "protocol_treasury_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "sell_tax_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "sell_pot_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "sell_protocol_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "sell_creator_bps",
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "base_price",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "doubling_shares",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "max_pot",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "dispute_window",
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
+            "name": "dispute_bond",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "resolve_timeout",
+            "type": {
+              "option": "i64"
+            }
+          },
+          {
+            "name": "max_daily_markets",
+            "type": {
+              "option": "u32"
+            }
+          },
+          {
+            "name": "creation_paused",
+            "type": {
+              "option": "bool"
+            }
+          },
+          {
+            "name": "relay_program",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "relay_config",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "relay_vault",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "relay_deposit_discriminator",
+            "type": {
+              "option": {
+                "array": [
+                  "u8",
+                  8
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreatorFeesClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "recipient",
+            "type": "pubkey"
+          },
+          {
+            "name": "lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Market",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_recipient",
+            "docs": [
+              "Receives the creator fees: the creator, or the treasury on protocol markets."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "market_type",
+            "docs": [
+              "0 binary, 1 multi-option, 2 custom (labels only)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "option_names",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "option_count",
+            "type": "u8"
+          },
+          {
+            "name": "expiration_time",
+            "type": "i64"
+          },
+          {
+            "name": "curve",
+            "type": "u8"
+          },
+          {
+            "name": "base_price",
+            "type": "u64"
+          },
+          {
+            "name": "doubling_shares",
+            "type": "u64"
+          },
+          {
+            "name": "protocol_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "creator_fee_bps",
+            "docs": [
+              "The only setting that can change later, and only down."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "protocol_treasury_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_tax_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_pot_bps",
+            "type": "u16"
+          },
+          {
+            "name": "sell_creator_bps",
+            "type": "u16"
+          },
+          {
+            "name": "promise_bps",
+            "docs": [
+              "How much of their share of the pot above their cost a buyer is promised (10,000 = all of it)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "supplies",
+            "type": {
+              "array": [
+                "u64",
+                10
+              ]
+            }
+          },
+          {
+            "name": "reserves",
+            "docs": [
+              "Lamports each option's curve holds; always `reserve_at(supply)`."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                10
+              ]
+            }
+          },
+          {
+            "name": "promised",
+            "docs": [
+              "What each option's holders are promised in total if it wins."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                10
+              ]
+            }
+          },
+          {
+            "name": "bonus_pot",
+            "docs": [
+              "Sell taxes kept for the winners."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_cost",
+            "docs": [
+              "What every open position paid in (curve cost), for refunds if the market is voided."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "creator_fees_owed",
+            "type": "u64"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "status",
+            "type": "u8"
+          },
+          {
+            "name": "proposed_outcome",
+            "type": "u8"
+          },
+          {
+            "name": "proposed_at",
+            "type": "i64"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          },
+          {
+            "name": "disputer",
+            "type": "pubkey"
+          },
+          {
+            "name": "dispute_bond",
+            "type": "u64"
+          },
+          {
+            "name": "winning_option",
+            "type": "u8"
+          },
+          {
+            "name": "final_pot",
+            "type": "u64"
+          },
+          {
+            "name": "final_promised",
+            "type": "u64"
+          },
+          {
+            "name": "final_supply",
+            "type": "u64"
+          },
+          {
+            "name": "final_cost",
+            "type": "u64"
+          },
+          {
+            "name": "payout_left",
+            "docs": [
+              "Lamports still owed to positions after settlement."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "creator",
+            "type": "pubkey"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "option_names",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "expiration_time",
+            "type": "i64"
+          },
+          {
+            "name": "market_type",
+            "type": "u8"
+          },
+          {
+            "name": "curve",
+            "type": "u8"
+          },
+          {
+            "name": "creator_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "promise_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "option_names",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "expiration_time",
+            "type": "i64"
+          },
+          {
+            "name": "market_type",
+            "type": "u8"
+          },
+          {
+            "name": "curve",
+            "docs": [
+              "0 Steep (linear), 1 Balanced (square root), 2 Gentle (log)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "creator_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "promise_bps",
+            "docs": [
+              "10,000 Strong, 5,000 Balanced, 0 None (a buyer is promised only their cost back)."
+            ],
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketPaused",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "outcome",
+            "docs": [
+              "The winning option, or 255 if the market was voided as invalid."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "voided",
+            "type": "bool"
+          },
+          {
+            "name": "pot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OutcomeDisputed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "disputer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bond",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OutcomeProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "outcome",
+            "type": "u8"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Position",
+      "docs": [
+        "One wallet's holding in one option of one market."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "option",
+            "type": "u8"
+          },
+          {
+            "name": "shares",
+            "docs": [
+              "Raw units (1 share = 1,000,000)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "promise",
+            "docs": [
+              "Lamports this position is promised at least, if its option wins."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "cost",
+            "docs": [
+              "Curve cost paid in for the shares still held."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceSnapshot",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "option",
+            "type": "u8"
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
+          },
+          {
+            "name": "spot_price",
+            "docs": [
+              "Lamports per whole share."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "supply",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SharesBought",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "option",
+            "type": "u8"
+          },
+          {
+            "name": "buyer",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "cost",
+            "docs": [
+              "Curve cost before fees."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "protocol_fee",
+            "type": "u64"
+          },
+          {
+            "name": "creator_fee",
+            "type": "u64"
+          },
+          {
+            "name": "promise",
+            "docs": [
+              "The payout this buy locked in if the option wins."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SharesSold",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market_id",
+            "type": "u64"
+          },
+          {
+            "name": "option",
+            "type": "u8"
+          },
+          {
+            "name": "seller",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "value",
+            "docs": [
+              "Curve value before the sell tax."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "to_seller",
+            "type": "u64"
+          },
+          {
+            "name": "to_pot",
+            "type": "u64"
+          },
+          {
+            "name": "to_protocol",
+            "type": "u64"
+          },
+          {
+            "name": "to_creator",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -16,6 +16,10 @@ on:
       confirm:
         description: For mainnet, type MAINNET
         required: false
+      priority_fee:
+        description: Priority fee per upload transaction, in micro-lamports per compute unit
+        required: false
+        default: "10000"
 
 env:
   SOLANA_VERSION: v3.1.14
@@ -95,7 +99,7 @@ jobs:
             echo "Attempt $attempt"
             if solana program deploy target/deploy/pfwa_markets.so \
                 --program-id target/deploy/pfwa_markets-keypair.json \
-                --url "$RPC" --with-compute-unit-price 100000 --max-sign-attempts 100; then
+                --url "$RPC" --with-compute-unit-price ${{ inputs.priority_fee }} --max-sign-attempts 100; then
               exit 0
             fi
             solana program close --buffers --url "$RPC" || true

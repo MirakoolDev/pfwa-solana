@@ -8,9 +8,6 @@ skip-lint = false
 [programs.localnet]
 pfwa_markets = "12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5"
 
-[programs.devnet]
-pfwa_markets = "12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5"
-
 [provider]
 cluster = "localnet"
 wallet = "~/.config/solana/id.json"

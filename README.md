@@ -1,6 +1,6 @@
 # PFWA markets on Solana
 
-PFWA's bonding curve prediction markets as one Anchor program. It's the Solana version of PFWA's markets on Robinhood Chain ([pfwa-contracts](https://github.com/MirakoolDev/pfwa-contracts)), redesigned. Live on Solana devnet at `12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5`; not on mainnet yet.
+PFWA's bonding curve prediction markets as one Anchor program. It's the Solana version of PFWA's markets on Robinhood Chain ([pfwa-contracts](https://github.com/MirakoolDev/pfwa-contracts)), redesigned. Live on Solana mainnet and devnet at `12qdJhURJzqZXXPJEJwJzBAe4c5n87jbYahXYzkc3AX5`.
 
 ## How it works
 

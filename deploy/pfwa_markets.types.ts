@@ -14,6 +14,78 @@ export type PfwaMarkets = {
   },
   "instructions": [
     {
+      "name": "acceptAdmin",
+      "docs": [
+        "Step two: the named wallet signs to become the admin. The current admin can sign instead to cancel."
+      ],
+      "discriminator": [
+        112,
+        42,
+        45,
+        90,
+        116,
+        181,
+        13,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  97,
+                  100,
+                  109,
+                  105,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "signer",
+          "docs": [
+            "The named next admin (accepts), or the current admin (cancels). Gets the record's rent back."
+          ],
+          "writable": true,
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "buy",
       "docs": [
         "Buy an option. With `exact_in`, spend at most `amount` lamports (fees included) for at least `limit` raw",
@@ -506,7 +578,8 @@ export type PfwaMarkets = {
     {
       "name": "initialize",
       "docs": [
-        "One-time setup. The signer becomes the admin and funds the buyback vault's rent."
+        "One-time setup by the wallet that controls program updates. `admin` becomes the admin; the signer funds the",
+        "buyback vault's rent."
       ],
       "discriminator": [
         175,
@@ -562,7 +635,7 @@ export type PfwaMarkets = {
           }
         },
         {
-          "name": "admin",
+          "name": "authority",
           "docs": [
             "Only the wallet that controls program updates can set the program up, so nobody can claim it first."
           ],
@@ -589,6 +662,10 @@ export type PfwaMarkets = {
               "name": "configParams"
             }
           }
+        },
+        {
+          "name": "admin",
+          "type": "pubkey"
         }
       ]
     },
@@ -660,6 +737,89 @@ export type PfwaMarkets = {
         {
           "name": "outcome",
           "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "proposeAdmin",
+      "docs": [
+        "Admin, step one of handing the admin role over: name the next admin. Nothing changes until they accept."
+      ],
+      "discriminator": [
+        121,
+        214,
+        199,
+        212,
+        87,
+        39,
+        117,
+        234
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Holds the named next admin until they accept (or the admin cancels). One at a time."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  97,
+                  100,
+                  109,
+                  105,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "newAdmin",
+          "type": "pubkey"
         }
       ]
     },
@@ -935,8 +1095,7 @@ export type PfwaMarkets = {
       "name": "updateConfig",
       "docs": [
         "Admin: replace the settings. New values apply to markets opened afterwards; a market keeps the curve and fees",
-        "it was opened with. `max_pot` applies to every open market. `new_admin` hands the admin role over (the default",
-        "address keeps the current admin)."
+        "it was opened with. `max_pot` applies to every open market."
       ],
       "discriminator": [
         29,
@@ -988,10 +1147,6 @@ export type PfwaMarkets = {
         {
           "name": "creationPaused",
           "type": "bool"
-        },
-        {
-          "name": "newAdmin",
-          "type": "pubkey"
         }
       ]
     }
@@ -1021,6 +1176,19 @@ export type PfwaMarkets = {
         227,
         198,
         154
+      ]
+    },
+    {
+      "name": "pendingAdmin",
+      "discriminator": [
+        220,
+        45,
+        135,
+        16,
+        196,
+        153,
+        181,
+        56
       ]
     },
     {
@@ -2100,6 +2268,25 @@ export type PfwaMarkets = {
           {
             "name": "timestamp",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pendingAdmin",
+      "docs": [
+        "The next admin, named by the current admin and waiting to accept."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "newAdmin",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }

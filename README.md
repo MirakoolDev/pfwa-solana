@@ -51,7 +51,7 @@ A market keeps the curve and fees it was opened with. The config refuses a sell 
 | Curve | price doubles once a side holds 0.25 SOL |
 | Creation fee | 0.02 SOL |
 | Dispute bond | 1 SOL |
-| Pot cap per market | 10 SOL until audited |
+| Pot cap per market | 150 SOL until audited |
 
 ## Code
 

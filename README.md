@@ -59,6 +59,18 @@ A market keeps the curve and fees it was opened with. The config refuses a sell 
 - `programs/pfwa_markets/src/lib.rs`: accounts, instructions and events.
 - `tests/pfwa_markets.ts`: the full lifecycle on a local validator. It covers fees, an early sell, the pot cap, a dispute, claims, creator fees, a timed-out void, an Invalid outcome and the buyback guard.
 
+## Run the app yourself
+
+`app/` is a small open-source web app for these markets (Vite + React). It reads everything onchain from your browser, with no backend and no keys. You can list markets, buy, sell and claim with any Solana wallet, see recent trades and create a market.
+
+```
+cd app
+npm install
+npm run dev
+```
+
+It opens on mainnet by default. Set `VITE_SOLANA_CLUSTER=devnet` to try it with test SOL. [app/README.md](app/README.md) covers the settings, using your own RPC URL, and devnet. The hosted version, which adds oracle data and automatic settlement, is at https://www.pfwa.fun/sol.
+
 ## Build and test
 
 CI (`.github/workflows/test.yml`) installs Solana 3.1 and Anchor 0.31.1. It runs the maths tests (`cargo test`), then `anchor test`, which builds the program and runs the end-to-end test on a local validator. Locally on Linux/WSL:

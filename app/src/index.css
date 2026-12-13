@@ -1,23 +1,48 @@
 @import "tailwindcss";
 
+/* PFWA's look, as on pfwa.fun: Space Grotesk and JetBrains Mono (SIL Open Font License, self-hosted), sharp corners,
+   white or black, the PFWA green, and the dither buttons as the one soft shape. */
+
+@font-face { font-family: "Space Grotesk"; font-weight: 300; font-display: swap; src: url("./fonts/space-grotesk-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 400; font-display: swap; src: url("./fonts/space-grotesk-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 500; font-display: swap; src: url("./fonts/space-grotesk-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 600; font-display: swap; src: url("./fonts/space-grotesk-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-display: swap; src: url("./fonts/space-grotesk-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("./fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("./fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("./fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
+
 @theme {
-  --color-bg: #0b0c0e;
-  --color-panel: #121418;
-  --color-line: #23262d;
-  --color-muted: #8a8f98;
-  --color-accent: #14f195;
-  --color-violet: #9945ff;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --font-sans: "Space Grotesk", system-ui, sans-serif;
+  --font-heading: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Courier New", monospace;
+  --color-accent: #00ff87;
+  --font-weight-600: 600;
 }
 
-html, body {
-  background: var(--color-bg);
-  color: #e8eaed;
-  color-scheme: dark;
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+
+  html { font-family: var(--font-sans); font-feature-settings: "ss01", "ss02"; }
+  body {
+    background: #ffffff;
+    color: #0a0a0a;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .dark body { background: #000000; color: #fafafa; }
+  html.dark { color-scheme: dark; }
+
+  h1, h2, h3, h4, .font-heading { font-family: var(--font-heading); font-weight: 600; letter-spacing: -0.02em; }
+
+  input, textarea, select, button { font: inherit; outline: none; }
+  input:focus, textarea:focus, select:focus { outline: 1px solid #0a0a0a; }
+  .dark input:focus, .dark textarea:focus, .dark select:focus { outline: 1px solid #fafafa; }
+
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #d4d4d4; }
+  .dark ::-webkit-scrollbar-thumb { background: #404040; }
 }
-body {
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-input, select, button { font: inherit; }

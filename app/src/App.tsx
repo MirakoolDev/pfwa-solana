@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { CLUSTER, HOSTED_APP, PROGRAM_ID, REPO, RPC_PROXIED, RPC_URL, explorer } from "./lib/config";
 import { useWallet } from "./lib/wallet";
 import WalletButton from "./components/WalletButton";
+import { DitherAvatar } from "./components/dither-kit/avatar";
+import { HeaderThemeToggle, ThemeToggle, useTheme } from "./components/ui";
 import MarketList from "./pages/MarketList";
 import MarketPage from "./pages/MarketPage";
 import CreateMarket from "./pages/CreateMarket";
@@ -19,34 +21,46 @@ function useRoute() {
 
 export default function App() {
   const wallet = useWallet();
+  const theme = useTheme();
   const [page, arg] = useRoute();
   const publicRpc = RPC_URL.includes("api.mainnet-beta.solana.com") || RPC_URL.includes("api.devnet.solana.com");
+  const tab = (on: boolean) =>
+    `relative py-2.5 font-heading text-sm transition-colors ${on ? "text-black dark:text-white font-bold after:absolute after:left-0 after:right-0 after:-bottom-px after:h-0.5 after:bg-black dark:after:bg-white" : "text-neutral-500 hover:text-black dark:hover:text-white"}`;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-line bg-bg/90 backdrop-blur sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <a href="#/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="w-2.5 h-2.5 rounded-full bg-accent" />
-            PFWA <span className="text-muted font-normal">on Solana</span>
-            {CLUSTER === "devnet" && <span className="ml-1 text-[11px] font-mono uppercase text-amber-400 border border-amber-400/40 px-1.5 py-0.5">devnet</span>}
+    <div className="min-h-screen flex flex-col bg-white dark:bg-black text-black dark:text-white">
+      <header className="sticky top-0 z-50 bg-white/80 dark:bg-black/80 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3">
+          <a href="#/" className="flex items-center gap-2 select-none group">
+            <DitherAvatar name="pfwa" className="w-8 h-8 group-hover:scale-105 transition-transform" />
+            <span className="font-heading text-xl font-bold tracking-tight">PFWA</span>
+            <span className="font-heading text-xl font-light text-neutral-300 dark:text-neutral-600">·</span>
+            <span className="hidden sm:inline font-mono text-[11px] uppercase tracking-widest text-[#9945ff] dark:text-[#14f195]">
+              Solana{CLUSTER === "devnet" ? " devnet" : ""}
+            </span>
           </a>
-          <nav className="flex items-center gap-2 sm:gap-4 text-sm">
-            <a href="#/" className="text-muted hover:text-white hidden sm:inline">Markets</a>
-            <a href="#/create" className="text-muted hover:text-white">Create</a>
+          <div className="flex items-center gap-1">
+            <HeaderThemeToggle theme={theme} />
             <WalletButton wallet={wallet} />
-          </nav>
+          </div>
         </div>
+        <nav className="flex items-center justify-center gap-6 sm:gap-8 px-4">
+          <a href="#/" className={tab(page !== "create")}>Markets</a>
+          <a href="#/create" className={tab(page === "create")}>Create</a>
+          <a href="#/create" className="my-1.5 px-3 py-1 border border-emerald-500/50 bg-emerald-500/10 font-mono text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-[#00ff87] hover:bg-emerald-500/20">
+            Create market
+          </a>
+        </nav>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-8">
+      <main className="flex-1 w-full">
         {page === "market" && arg ? <MarketPage id={arg} wallet={wallet} /> : page === "create" ? <CreateMarket wallet={wallet} /> : <MarketList />}
       </main>
 
-      <footer className="border-t border-line">
-        <div className="max-w-6xl mx-auto px-4 py-6 text-xs text-muted space-y-1.5 font-mono break-all">
+      <footer className="border-t border-neutral-200 dark:border-neutral-800">
+        <div className="max-w-7xl mx-auto px-6 py-6 font-mono text-[11px] text-neutral-500 space-y-1.5 break-all">
           <p>
-            Program <a className="underline hover:text-white" href={explorer("address", PROGRAM_ID)} target="_blank" rel="noreferrer">{PROGRAM_ID}</a> on Solana {CLUSTER}
+            Program <a className="underline hover:text-black dark:hover:text-white" href={explorer("address", PROGRAM_ID)} target="_blank" rel="noreferrer">{PROGRAM_ID}</a> on Solana {CLUSTER}
           </p>
           <p>
             RPC {RPC_URL.replace(/\?.*$/, "")}
@@ -54,11 +68,13 @@ export default function App() {
             {publicRpc && " (public endpoint, rate-limited: set VITE_SOLANA_RPC_URL for a faster one)"}
           </p>
           <p>
-            Everything here is read onchain from your browser. Source: <a className="underline hover:text-white" href={REPO} target="_blank" rel="noreferrer">{REPO}</a>.
-            Hosted app with oracle data and automatic settlement: <a className="underline hover:text-white" href={HOSTED_APP} target="_blank" rel="noreferrer">{HOSTED_APP}</a>
+            Open source: <a className="underline hover:text-black dark:hover:text-white" href={REPO} target="_blank" rel="noreferrer">{REPO}</a> · Price data by{" "}
+            <a className="underline hover:text-black dark:hover:text-white" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">CoinGecko</a> · Hosted app:{" "}
+            <a className="underline hover:text-black dark:hover:text-white" href={HOSTED_APP} target="_blank" rel="noreferrer">{HOSTED_APP}</a>
           </p>
         </div>
       </footer>
+      <ThemeToggle theme={theme} />
     </div>
   );
 }

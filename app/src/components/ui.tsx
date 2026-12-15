@@ -104,7 +104,7 @@ export function MarketCard(props: {
             )}
             {trades !== undefined && (
               <span className="flex items-center gap-1 font-mono text-[10px] text-neutral-500">
-                <Users className="w-3 h-3 text-neutral-400" /> {trades} trades
+                <Users className="w-3 h-3 text-neutral-400" /> {trades} {trades === 1 ? "trade" : "trades"}
               </span>
             )}
           </div>

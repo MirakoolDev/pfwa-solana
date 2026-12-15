@@ -9,7 +9,7 @@ import {
 } from "../lib/pfwa";
 import { readTrades, type Trade } from "../lib/trades";
 import { errorText, sendIxs, type WalletState } from "../lib/wallet";
-import { MarketCard, SOL_LOGO, WalletBox, cta, ghost, label, outcomeColor, outcomeHex, panel } from "../components/ui";
+import { MarketCard, SOL_LOGO, WalletBox, cta, ghost, label, outcomeColor, outcomeHex, panel, statusOf } from "../components/ui";
 import { SlipAmount, SlipHeader, SlipOutcomeSelect, SlipQuick, SlipRow, SlipSummary, SlipTabs } from "../components/SlipParts";
 import { CoinRulePanel, useMarketRules, useQuotes } from "../components/coin";
 import { DitherAvatar } from "../components/dither-kit/avatar";
@@ -101,6 +101,8 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
   const canPropose = m.status === 0 && !!owner && (isCreator ? ended : !!cfg && (owner === cfg.resolver || owner === cfg.admin));
   const finalizeAt = Number(m.proposedAt) + Number(cfg?.disputeWindow ?? 0);
   const voidAt = m.status === 0 ? Number(m.expirationTime) + Number(cfg?.resolveTimeout ?? 0) : m.status === 2 ? Number(m.proposedAt) + Number(cfg?.resolveTimeout ?? 0) : Infinity;
+  // A market with a CoinGecko rule written onchain is proposed from the CoinGecko panel's own button.
+  const coinProposes = rule?.via === "onchain";
   const canResolve = !!owner && (canPropose || (m.status === 1 && now >= finalizeAt) || (!!cfg && now >= voidAt));
   const outcomeName = (o: number) => (o === INVALID ? "Invalid (everyone refunded)" : m.optionNames[o] ?? `Option ${o}`);
   const promise = PROMISES.find((p) => p.bps === m.promiseBps)?.name ?? `${m.promiseBps / 100}%`;
@@ -130,7 +132,7 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
           </a>
           <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-[#9945ff] dark:text-[#14f195] bg-[#9945ff]/10 px-3 py-1.5 border border-[#9945ff]/20">
             <img src={SOL_LOGO} alt="" width={14} height={14} className="rounded-full" />
-            Solana{CLUSTER === "devnet" ? " devnet" : ""} · #{m.id.toString()} · {["Open", "Proposed", "Disputed", "Resolved", "Voided"][m.status] ?? "?"}{m.paused ? " · paused" : ""}
+            Solana{CLUSTER === "devnet" ? " devnet" : ""} · #{m.id.toString()} · {statusOf(m, now)}
           </span>
         </div>
 
@@ -143,7 +145,7 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
             </div>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
-            {canResolve && (
+            {canResolve && !(coinProposes && m.status === 0) && (
               <button onClick={() => setResolveOpen((v) => !v)} className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 hover:bg-emerald-500/20">
                 <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                 <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-500">Resolve</span>
@@ -196,10 +198,10 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
         />
 
         {rule && (
-          <CoinRulePanel m={m} rule={rule} busy={!!tx.busy} onPropose={connected && canPropose ? (o) => run("Proposing", async () => [await proposeIx(owner!, m, o)]) : undefined} />
+          <CoinRulePanel m={m} rule={rule} busy={!!tx.busy} openedAt={trades?.length ? Math.floor(Math.min(...trades.map((t) => t.timestamp)) / 1000) : undefined} onPropose={connected && canPropose ? (o) => run("Proposing", async () => [await proposeIx(owner!, m, o)]) : undefined} />
         )}
 
-        {(m.status !== 0 || ended) && (
+        {(m.status !== 0 || (ended && !rule)) && (
           <div className={`${panel} p-4 font-mono text-sm`}>
             {m.status === 0 && <span className="text-neutral-500">Trading has ended. The outcome is proposed next.</span>}
             {m.status === 1 && <>Outcome proposed: <strong>{outcomeName(m.proposedOutcome)}</strong>. {now < finalizeAt ? `Disputes close ${utc(finalizeAt)}.` : "Ready to settle."}</>}

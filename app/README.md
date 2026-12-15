@@ -80,6 +80,7 @@ CoinGecko is how a market gets made and how it gets settled. Every call goes fro
 | Create, market list, market page | `GET /coins/markets?ids=…&sparkline=true&price_change_percentage=24h` | Live USD price, 24-hour change and the 7-day line, drawn with the target as a dashed line. Refreshed every minute |
 | Market page, after the deadline | `GET /coins/{id}/market_chart/range?from=…&to=…` | CoinGecko's last price at or before the deadline, which decides the outcome |
 | Markets made on pfwa.fun | `GET /coins/{platform}/contract/{address}` | Matches each token in a pfwa.fun market's setup to its CoinGecko coin |
+| Market cap markets made on pfwa.fun | `GET /onchain/networks/{network}/tokens/{address}` | The token's price and FDV on its DEX pools (GeckoTerminal data), the numbers pfwa.fun's resolver settles on, refreshed every minute |
 
 The rule is stored onchain, in the market's name after the question: `<question> | cg:<coin id>:above:<target USD>`. `src/lib/coingecko.ts` writes and reads it, so any market made this way, from any app, shows its CoinGecko panel here.
 
@@ -100,7 +101,10 @@ Every place CoinGecko data appears says "Price data by CoinGecko" and links to i
 - Coin price markets from CoinGecko data: coin search and trending picks, live prices and 7-day lines on the create page, the market list and the market page, and the outcome read from CoinGecko's price at the deadline, proposed in one click.
 - The server-side CoinGecko forwarder, so the key stays off the browser.
 - The rule format stored onchain with each coin market (`cg:<coin id>:above:<target>`).
-- CoinGecko prices on markets made on pfwa.fun, from their public setups.
+- CoinGecko prices on markets made on pfwa.fun, from their public setups, including market cap markets, which read the token's DEX FDV from CoinGecko's onchain API (the numbers pfwa.fun's resolver uses).
+- An Oracle Data section on every coin market: the coin, its 7-day line, the opening price, the price now or at the deadline, the target and how far there is to go, and the outcome after the deadline.
+- A live market on the home page: the coin's last 7 days from CoinGecko, its target and each side's odds.
+- Each side's price per share as the market chart.
 
 The program and the rest of the app were built before December; the program went live on mainnet on December 2.
 
@@ -109,7 +113,7 @@ The program and the rest of the app were built before December; the program went
 | | |
 | --- | --- |
 | ![Coin search with trending picks](../docs/screenshots/create-trending.png) | ![A coin, its live price, 7-day line and a target](../docs/screenshots/create-coin.png) |
-| ![Markets list](../docs/screenshots/markets.png) | ![A market's CoinGecko panel](../docs/screenshots/market-coingecko.png) |
+| ![Home page with a live market](../docs/screenshots/markets.png) | ![A market's Oracle Data after the deadline](../docs/screenshots/market-coingecko.png) |
 
 ## How it's built
 

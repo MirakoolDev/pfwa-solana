@@ -58,7 +58,7 @@ function coingecko(env: Record<string, string>): Plugin {
   const demo = env.COINGECKO_DEMO_API_KEY?.trim();
   const base = pro ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3";
   const header = pro ? "x-cg-pro-api-key" : "x-cg-demo-api-key";
-  const allowed = /^\/(search|search\/trending|coins\/markets|coins\/[a-z0-9-]+\/market_chart\/range|coins\/[a-z0-9-]+\/contract\/[A-Za-z0-9]+)(\?|$)/;
+  const allowed = /^\/(search|search\/trending|coins\/markets|coins\/[a-z0-9-]+\/market_chart\/range|coins\/[a-z0-9-]+\/contract\/[A-Za-z0-9]+|onchain\/networks\/[a-z0-9-]+\/tokens\/[A-Za-z0-9]+)(\?|$)/;
   const cache = new Map<string, { at: number; status: number; body: string }>();
 
   const handle: Connect.NextHandleFunction = async (req, res, next) => {

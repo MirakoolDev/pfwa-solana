@@ -9,17 +9,19 @@
 // Anyone can read the rule from the chain and check the outcome against CoinGecko's public price history.
 
 export type Coin = { id: string; symbol: string; name: string; image: string };
-export type CoinQuote = Coin & { price: number; change24h: number | null; sparkline: number[] };
+export type CoinQuote = Coin & { price: number; change24h: number | null; sparkline: number[]; fdv: number | null };
 export type CoinRule = { coinId: string; target: number };
 /**
  * What decides a market, in CoinGecko terms. "above": YES if the coin's price at the deadline is above the target.
  * "highest": the outcome whose coin has the highest price at the deadline wins (outcomes in coinIds order).
+ * "mcap": YES if the coin's market cap (FDV) reaches the target before the deadline (pfwa.fun markets only).
  * via "onchain": the rule is in the market's onchain name and the creator proposes the outcome here.
  * via "pfwa": the market was made on pfwa.fun, which keeps its setup and whose resolver settles it.
  */
 export type MarketRule =
   | { kind: "above"; coinIds: [string]; target: number; via: "onchain" | "pfwa" }
-  | { kind: "highest"; coinIds: string[]; via: "pfwa" };
+  | { kind: "highest"; coinIds: string[]; via: "pfwa" }
+  | { kind: "mcap"; coinIds: [string]; target: number; via: "pfwa"; network: string; address: string };
 
 /** One GET on the CoinGecko API through this server's /cg forwarder. */
 async function cg<T>(path: string): Promise<T> {
@@ -58,12 +60,12 @@ export async function trendingCoins(): Promise<Coin[]> {
 export async function quotes(ids: string[]): Promise<Record<string, CoinQuote>> {
   const list = [...new Set(ids)].filter(Boolean).sort();
   if (!list.length) return {};
-  const rows = await cached<{ id: string; symbol: string; name: string; image: string; current_price: number; price_change_percentage_24h: number | null; sparkline_in_7d?: { price: number[] } }[]>(
+  const rows = await cached<{ id: string; symbol: string; name: string; image: string; current_price: number; price_change_percentage_24h: number | null; fully_diluted_valuation?: number | null; sparkline_in_7d?: { price: number[] } }[]>(
     `/coins/markets?vs_currency=usd&ids=${list.map(encodeURIComponent).join(",")}&sparkline=true&price_change_percentage=24h`,
     60_000,
   );
   return Object.fromEntries(
-    rows.map((r) => [r.id, { id: r.id, symbol: r.symbol, name: r.name, image: r.image, price: r.current_price, change24h: r.price_change_percentage_24h, sparkline: r.sparkline_in_7d?.price ?? [] }]),
+    rows.map((r) => [r.id, { id: r.id, symbol: r.symbol, name: r.name, image: r.image, price: r.current_price, change24h: r.price_change_percentage_24h, sparkline: r.sparkline_in_7d?.price ?? [], fdv: r.fully_diluted_valuation ?? null }]),
   );
 }
 
@@ -130,7 +132,13 @@ export async function pfwaRules(ids: bigint[]): Promise<Record<string, MarketRul
   const out: Record<string, MarketRule> = {};
   await Promise.all(
     Object.entries(setups ?? {}).map(async ([id, s]) => {
-      if (s.marketType !== "PRICE_UP" || !s.tokenAddress || !s.network) return;
+      if (!s.tokenAddress || !s.network) return;
+      if (s.marketType === "MARKET_CAP_UP" && !s.isVersus) {
+        const coin = await coinByContract(s.network, s.tokenAddress);
+        if (coin && s.targetValue > 0) out[id] = { kind: "mcap", coinIds: [coin], target: s.targetValue, via: "pfwa", network: s.network, address: s.tokenAddress };
+        return;
+      }
+      if (s.marketType !== "PRICE_UP") return;
       if (!s.isVersus) {
         const coin = await coinByContract(s.network, s.tokenAddress);
         if (coin && s.targetValue > 0) out[id] = { kind: "above", coinIds: [coin], target: s.targetValue, via: "pfwa" };
@@ -144,6 +152,21 @@ export async function pfwaRules(ids: bigint[]): Promise<Record<string, MarketRul
     }),
   );
   return out;
+}
+
+/**
+ * A token's onchain price and FDV from its DEX pools (CoinGecko's onchain API, the GeckoTerminal data):
+ * GET /onchain/networks/{network}/tokens/{address}. pfwa.fun's market cap markets settle on this FDV,
+ * which is for this one contract and can differ a lot from CoinGecko's market cap across chains.
+ */
+export async function onchainToken(network: string, address: string): Promise<{ price: number | null; fdv: number | null }> {
+  const r = await cached<{ data?: { attributes?: { price_usd?: string | null; fdv_usd?: string | null } } }>(
+    `/onchain/networks/${encodeURIComponent(network)}/tokens/${encodeURIComponent(address)}`,
+    60_000,
+  );
+  const a = r.data?.attributes ?? {};
+  const num = (v?: string | null) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+  return { price: num(a.price_usd), fdv: num(a.fdv_usd) };
 }
 
 /** The text appended to a market's name to carry its rule onchain. */

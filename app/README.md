@@ -15,7 +15,7 @@ A small open-source web app for PFWA's prediction markets on Solana. It talks to
 - **Create any market:** question, 2 to 6 outcomes, deadline (UTC), curve, promise and your fee.
 - **Wallets:** any Wallet Standard Solana wallet: Phantom, Solflare, Backpack and others.
 
-Live hosted version: **https://www.pfwa.fun/sol**. It adds what this app leaves out on purpose: the resolver bot that settles markets on its own, usernames, paying from any chain (NEAR Intents) and share cards. Markets you create here settle the plain onchain way: you propose the outcome after the deadline (for a coin price market, the app reads it from CoinGecko for you), anyone can dispute it during the dispute window, then anyone can settle it.
+Try it without installing anything: **https://www.pfwa.fun/coingecko** shows today's trending coins from CoinGecko, each with a market you can open on Solana in one click. Live hosted version: **https://www.pfwa.fun/sol**. It adds what this app leaves out on purpose: the resolver bot that settles markets on its own, usernames, paying from any chain (NEAR Intents) and share cards. Markets you create here settle the plain onchain way: you propose the outcome after the deadline (for a coin price market, the app reads it from CoinGecko for you), anyone can dispute it during the dispute window, then anyone can settle it.
 
 ## Run it
 

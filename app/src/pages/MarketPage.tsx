@@ -4,7 +4,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, ChevronDown, ExternalLink, Loader
 import { CLUSTER, PROGRAM_ID, REPO, explorer } from "../lib/config";
 import {
   INVALID, PROMISES, buyIx, chances, claimCreatorFeesIx, claimIx, computeLimit, fetchConfig, fetchMarket, fetchPositions,
-  fmtShares, fmtSol, parseSol, payoutFor, pot, proposeIx, question, quoteBuy, quoteSell, reserveAt, sellIx, settleIx, utc,
+  fmtShares, fmtSol, parseSol, payoutFor, pot, proposeIx, question, quoteBuy, quoteSell, sellIx, settleIx, utc,
   type SolConfig, type SolMarket, type SolPosition,
 } from "../lib/pfwa";
 import { readTrades, type Trade } from "../lib/trades";
@@ -59,36 +59,21 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
   const lamports = parseSol(amount);
   const quote = useMemo(() => (m && lamports ? quoteBuy(m, option, lamports) : null), [m, option, lamports]);
 
-  // Each side's chance after every trade (its share of the SOL in the sides' reserves), replayed from the trades:
-  // each buy or sell moves its side's supply, and the curve gives the reserve at that supply.
+  // Price history: each side's price per share after every trade, starting from the opening price (the same chart as
+  // pfwa.fun's markets). Every side starts at the same price; a buy lifts its side, a sell lowers it.
   const { chartData, chartConfig } = useMemo(() => {
     if (!m) return { chartData: [], chartConfig: {} };
     const config: Record<string, { label: string; color: ReturnType<typeof outcomeColor> }> = {};
     m.optionNames.forEach((n, i) => { config[n] = { label: n, color: outcomeColor(i) }; });
-    const list = (trades ?? []).filter((t) => t.kind !== "claim").sort((a, b) => a.timestamp - b.timestamp);
-    // Start from today's supplies minus what these trades did, so a market with older trades than we read still adds up.
-    const supply = [...m.supplies.slice(0, m.optionCount)];
-    for (const t of list) supply[t.option] -= t.kind === "buy" ? t.shares : -t.shares;
-    const row = (ms: number) => {
-      const r = supply.map((s) => (s > 0n ? reserveAt(m, s) : 0n));
-      const total = r.reduce((a, b) => a + b, 0n);
-      const out: Record<string, number | string> = { time: new Date(ms).toISOString().slice(5, 16).replace("T", " ") + " UTC" };
-      m.optionNames.forEach((n, i) => { out[n] = total > 0n ? Number((r[i] * 1000n) / total) / 10 : Number((100 / m.optionCount).toFixed(1)); });
-      return out;
-    };
-    const end = Math.min(Date.now(), Number(m.expirationTime) * 1000);
-    const first = list[0]?.timestamp ?? end - 3_600_000;
-    const start = first - Math.max(60_000, (end - first) * 0.05);
-    const rows = [];
-    let k = 0;
-    for (let s = 0; s <= 120; s++) {
-      const at = start + ((end - start) * s) / 120;
-      while (k < list.length && list[k].timestamp <= at) {
-        const t = list[k++];
-        supply[t.option] += t.kind === "buy" ? t.shares : -t.shares;
-      }
-      rows.push(row(at));
+    const list = (trades ?? []).filter((t) => t.kind !== "claim" && t.spotPrice > 0n).sort((a, b) => a.timestamp - b.timestamp);
+    const prices: Record<string, number | string> = { time: "Open" };
+    m.optionNames.forEach((n) => { prices[n] = Number(m.basePrice) / 1e9; });
+    const rows = [{ ...prices }];
+    for (const t of list) {
+      prices[m.optionNames[t.option]] = Number(t.spotPrice) / 1e9;
+      rows.push({ ...prices, time: new Date(t.timestamp).toISOString().slice(5, 16).replace("T", " ") + " UTC" });
     }
+    if (rows.length === 1) rows.push({ ...prices, time: "Now" });
     return { chartData: rows, chartConfig: config };
   }, [m, trades]);
 
@@ -241,7 +226,7 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
 
         <div className={`w-full h-80 ${panel} relative flex flex-col p-4`}>
           <div className="flex flex-col">
-            <span className="font-mono text-xs text-neutral-500">Chance History · each side&apos;s share of the SOL</span>
+            <span className="font-mono text-xs text-neutral-500">Price History (SOL) · each side&apos;s price per share</span>
             <span className="font-mono text-[10px] text-green-500 mt-1">Winners&apos; pot: {fmtSol(m.bonusPot)} SOL · from early sellers, paid to whoever wins</span>
           </div>
           <div className="flex-1 mt-4 overflow-visible relative min-h-[200px]">
@@ -250,8 +235,8 @@ export default function MarketPage({ id, wallet }: { id: string; wallet: WalletS
             ) : (
               <LineChart data={chartData} config={chartConfig} margins={{ left: 48, top: 10, bottom: 20, right: 10 }} interactive bloom="low">
                 <XAxis dataKey="time" hide />
-                <YAxis tickFormatter={(v: number) => `${Math.round(v)}%`} />
-                <Tooltip valueFormatter={(v: number) => `${v.toFixed(1)}%`} />
+                <YAxis tickFormatter={(v: number) => v.toPrecision(3)} />
+                <Tooltip valueFormatter={(v: number) => `${v.toPrecision(4)} SOL`} />
                 {Object.keys(chartConfig).map((k) => <Line key={k} dataKey={k} />)}
               </LineChart>
             )}
